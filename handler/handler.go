@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // User 是对外返回的用户结构
@@ -42,6 +43,7 @@ func (r CreateUserRequest) Validate() []string {
 var (
 	users  = map[int]User{}
 	nextID = 1
+	mu     sync.RWMutex // 读写锁
 )
 
 // Register 注册路由
@@ -67,7 +69,17 @@ func getUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response.JSON(w, http.StatusOK, User{ID: id, Name: "蔚蓝"})
+	// 获取读锁，允许并发读取
+	mu.RLock()
+	defer mu.RUnlock()
+
+	user, ok := users[id]
+	if !ok {
+		response.Error(w, http.StatusNotFound, "user not found")
+		return
+	}
+
+	response.JSON(w, http.StatusOK, user)
 }
 
 func createUser(w http.ResponseWriter, r *http.Request) {
@@ -93,6 +105,10 @@ func createUser(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusUnprocessableEntity, strings.Join(errs, "; "))
 		return
 	}
+
+	// 获取写锁
+	mu.Lock()
+	defer mu.Unlock()
 
 	id := nextID
 	nextID++
