@@ -43,6 +43,7 @@ func Register(mux *http.ServeMux, s *store.MemoryStore) {
 	mux.HandleFunc("GET /healthz", healthz)
 	mux.HandleFunc("GET /api/users/{id}", h.getUser)
 	mux.HandleFunc("POST /api/users", h.createUser)
+	mux.HandleFunc("DELETE /api/users/{id}", h.deleteUser)
 }
 
 func healthz(w http.ResponseWriter, r *http.Request) {
@@ -98,4 +99,22 @@ func (h *UserHandler) createUser(w http.ResponseWriter, r *http.Request) {
 	// Location 必须在写 header 前设置
 	w.Header().Set("Location", "/api/users/"+strconv.Itoa(user.ID))
 	response.JSON(w, http.StatusCreated, user)
+}
+
+func (h *UserHandler) deleteUser(w http.ResponseWriter, r *http.Request) {
+	idStr := r.PathValue("id")
+
+	id, err := strconv.Atoi(idStr)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid id: must be an integer")
+		return
+	}
+
+	ok := h.store.Delete(id)
+	if !ok {
+		response.Error(w, http.StatusNotFound, "user not found")
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
 }

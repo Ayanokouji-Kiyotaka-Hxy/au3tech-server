@@ -47,3 +47,15 @@ func (s *MemoryStore) GetByID(id int) (User, bool) {
 	user, ok := s.users[id]
 	return user, ok
 }
+
+func (s *MemoryStore) Delete(id int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, ok := s.users[id]; !ok {
+		return false
+	}
+
+	delete(s.users, id)
+	return true
+}

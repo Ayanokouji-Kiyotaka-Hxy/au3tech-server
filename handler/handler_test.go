@@ -94,3 +94,31 @@ func TestGetUser(t *testing.T) {
 	}
 
 }
+
+func TestDeleteUser(t *testing.T) {
+	mux, s := setupTest()
+
+	s.Create("Alice", "alice@example.com")
+
+	// 1.删除存在的用户
+	req := httptest.NewRequest(http.MethodDelete, "/api/users/1", nil)
+	rec := httptest.NewRecorder()
+
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("expected status 204, got %d", rec.Code)
+	}
+
+	if _, ok := s.GetByID(1); ok {
+		t.Fatalf("user was not deleted from store")
+	}
+
+	req2 := httptest.NewRequest(http.MethodDelete, "/api/user/1", nil)
+	rec2 := httptest.NewRecorder()
+	mux.ServeHTTP(rec2, req2)
+
+	if rec2.Code != http.StatusNotFound {
+		t.Fatalf("expected status 404, got %d", rec2.Code)
+	}
+}
