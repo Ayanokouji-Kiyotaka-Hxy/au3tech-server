@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"goserver/store"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,18 +10,17 @@ import (
 )
 
 // setupTest 在每个测试用例前重置全局状态
-func setupTest() *http.ServeMux {
+func setupTest() (*http.ServeMux, *store.MemoryStore) {
 	// 重置全局变量，避免测试之间互相污染
-	users = map[int]User{}
-	nextID = 1
+	s := store.NewMemoryStore()
 
 	mux := http.NewServeMux()
-	Register(mux)
-	return mux
+	Register(mux, s)
+	return mux, s
 }
 
 func TestCreateUser(t *testing.T) {
-	mux := setupTest()
+	mux, _ := setupTest()
 
 	// 准备假的请求体
 	body := `{"name":"Alice","email":"alice@example.com"}`
@@ -45,7 +45,7 @@ func TestCreateUser(t *testing.T) {
 	}
 
 	// 3. 断言响应体内容
-	var got User
+	var got store.User
 	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
 		t.Fatalf("failed to decode response body: %v", err)
 	}
@@ -54,17 +54,27 @@ func TestCreateUser(t *testing.T) {
 	}
 }
 
-func TestGetUser(t *testing.T) {
-	mux := setupTest()
+func TestCreateUserValidation(t *testing.T) {
+	mux, _ := setupTest()
 
-	users[42] = User{
-		ID:    42,
-		Name:  "Bob",
-		Email: "bob@example.com",
+	body := `{"name":"Bob","email":"invalid-email"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/users", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected status 422, got %d", rec.Code)
 	}
+}
+
+func TestGetUser(t *testing.T) {
+	mux, s := setupTest()
+
+	s.Create("Charlie", "charlie@example.com")
 
 	// 准备 GET 请求
-	req := httptest.NewRequest(http.MethodGet, "/api/users/42", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/users/1", nil)
 	rec := httptest.NewRecorder()
 
 	mux.ServeHTTP(rec, req)
@@ -75,11 +85,11 @@ func TestGetUser(t *testing.T) {
 	}
 
 	// 断言响应体
-	var got User
+	var got store.User
 	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
 		t.Fatalf("failed to decode response body: %v", err)
 	}
-	if got.ID != 42 || got.Name != "Bob" {
+	if got.ID != 1 || got.Name != "Charlie" {
 		t.Fatalf("unexpected user: %+v", got)
 	}
 

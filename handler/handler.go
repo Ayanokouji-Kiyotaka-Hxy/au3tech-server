@@ -3,22 +3,19 @@ package handler
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"goserver/response"
+	"goserver/store"
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 )
 
-// User 是对外返回的用户结构
-// json tag 控制序列化后的字段名
-type User struct {
-	ID    int    `json:"id"`
-	Name  string `json:"name"`
-	Email string `json:"email"`
+// UserHandler 持有所有的依赖
+type UserHandler struct {
+	store *store.MemoryStore
 }
 
+// CreateUserRequest 描述的是 HTTP 的请求体。
 type CreateUserRequest struct {
 	Name  string `json:"name"`
 	Email string `json:"email"`
@@ -39,18 +36,13 @@ func (r CreateUserRequest) Validate() []string {
 	return errs
 }
 
-// 临时内存存储
-var (
-	users  = map[int]User{}
-	nextID = 1
-	mu     sync.RWMutex // 读写锁
-)
+// Register 注册路由, 将 store 传入
+func Register(mux *http.ServeMux, s *store.MemoryStore) {
+	h := &UserHandler{store: s}
 
-// Register 注册路由
-func Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /healthz", healthz)
-	mux.HandleFunc("GET /api/users/{id}", getUser)
-	mux.HandleFunc("POST /api/users", createUser)
+	mux.HandleFunc("GET /api/users/{id}", h.getUser)
+	mux.HandleFunc("POST /api/users", h.createUser)
 }
 
 func healthz(w http.ResponseWriter, r *http.Request) {
@@ -58,22 +50,17 @@ func healthz(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("ok\n"))
 }
 
-func getUser(w http.ResponseWriter, r *http.Request) {
-	// 取路径参数
+func (h *UserHandler) getUser(w http.ResponseWriter, r *http.Request) {
 	idStr := r.PathValue("id")
 
-	// 转成 int, 失败返回 400
 	id, err := strconv.Atoi(idStr)
 	if err != nil {
 		response.Error(w, http.StatusBadRequest, "invalid id: must be an integer")
 		return
 	}
 
-	// 获取读锁，允许并发读取
-	mu.RLock()
-	defer mu.RUnlock()
-
-	user, ok := users[id]
+	// 调用 store 的方法
+	user, ok := h.store.GetByID(id)
 	if !ok {
 		response.Error(w, http.StatusNotFound, "user not found")
 		return
@@ -82,7 +69,7 @@ func getUser(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, user)
 }
 
-func createUser(w http.ResponseWriter, r *http.Request) {
+func (h *UserHandler) createUser(w http.ResponseWriter, r *http.Request) {
 	// 限制 body 最大 1mb
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 
@@ -106,16 +93,9 @@ func createUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 获取写锁
-	mu.Lock()
-	defer mu.Unlock()
-
-	id := nextID
-	nextID++
-	user := User{ID: id, Name: req.Name, Email: req.Email}
-	users[id] = user
+	user := h.store.Create(req.Name, req.Email)
 
 	// Location 必须在写 header 前设置
-	w.Header().Set("Location", fmt.Sprintf("/api/users/%d", id))
+	w.Header().Set("Location", "/api/users/"+strconv.Itoa(user.ID))
 	response.JSON(w, http.StatusCreated, user)
 }

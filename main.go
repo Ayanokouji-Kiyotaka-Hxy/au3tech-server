@@ -11,11 +11,15 @@ import (
 
 	"goserver/handler"
 	"goserver/middleware"
+	"goserver/store"
 )
 
 func main() {
+	// 初始化数据存储
+	userStore := store.NewMemoryStore()
+
 	mux := http.NewServeMux()
-	handler.Register(mux)
+	handler.Register(mux, userStore)
 
 	warpped := middleware.Logging(mux)
 
