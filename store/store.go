@@ -1,6 +1,15 @@
 package store
 
-import "sync"
+import (
+	"database/sql"
+	"errors"
+
+	"github.com/go-sql-driver/mysql"
+	_ "github.com/go-sql-driver/mysql"
+)
+
+var ErrNotFound = errors.New("record not found")
+var ErrDuplicate = errors.New("record already exists")
 
 // User 是核心的数据模型。
 type User struct {
@@ -9,53 +18,86 @@ type User struct {
 	Email string `json:"email"`
 }
 
-// MemoryStore 是内存版的数据存储实现
-type MemoryStore struct {
-	mu     sync.RWMutex
-	users  map[int]User
-	nextID int
+// Store 定义数据存储的接口
+type Store interface {
+	Create(name, email string) (User, error)
+	GetByID(id int) (User, error)
+	Delete(id int) (bool, error)
 }
 
-// NewMemoryStore 初始化并返回一个MemoryStore
-func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{
-		users:  make(map[int]User),
-		nextID: 1,
+// 确保 MySQLStore 实现了 Store 接口
+var _ Store = (*MySQLStore)(nil)
+
+type MySQLStore struct {
+	db *sql.DB
+}
+
+func NewMySQLStore(dsn string) (*MySQLStore, error) {
+	db, err := sql.Open("mysql", dsn)
+	if err != nil {
+		return nil, err
 	}
+
+	// 连接池基础设置
+	db.SetMaxOpenConns(10)
+	db.SetMaxIdleConns(5)
+
+	// sql.Open 不会立即建立连接，ping 验证连接是否真实可用
+	if err := db.Ping(); err != nil {
+		return nil, err
+	}
+
+	return &MySQLStore{db: db}, nil
 }
 
 // Create 新建一个用户并返回
-func (s *MemoryStore) Create(name, email string) User {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *MySQLStore) Create(name, email string) (User, error) {
+	result, err := s.db.Exec("INSERT INTO users (name, email) VALUES (?, ?)", name, email)
 
-	user := User{
-		ID:    s.nextID,
+	if err != nil {
+		var mysqlErr *mysql.MySQLError
+		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
+			return User{}, ErrDuplicate
+		}
+		return User{}, err
+	}
+
+	id, err := result.LastInsertId()
+	if err != nil {
+		return User{}, err
+	}
+
+	return User{
+		ID:    int(id),
 		Name:  name,
 		Email: email,
-	}
-	s.users[s.nextID] = user
-	s.nextID++
-	return user
+	}, nil
 }
 
-// GetByID 根据 ID 查找用户, ok表示是否存在
-func (s *MemoryStore) GetByID(id int) (User, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+// GetByID 根据 ID 查找用户
+func (s *MySQLStore) GetByID(id int) (User, error) {
+	var u User
+	err := s.db.QueryRow("SELECT id, name, email FROM users WHERE id = ?", id).Scan(&u.ID, &u.Name, &u.Email)
 
-	user, ok := s.users[id]
-	return user, ok
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, ErrNotFound
+	}
+	if err != nil {
+		return User{}, err
+	}
+	return u, nil
 }
 
-func (s *MemoryStore) Delete(id int) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// Delete 根据 ID 删除用户
+func (s *MySQLStore) Delete(id int) (bool, error) {
+	result, err := s.db.Exec("DELETE FROM users WHERE id = ?", id)
 
-	if _, ok := s.users[id]; !ok {
-		return false
+	if err != nil {
+		return false, err
 	}
-
-	delete(s.users, id)
-	return true
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return affected > 0, nil
 }

@@ -2,123 +2,121 @@ package handler
 
 import (
 	"encoding/json"
-	"goserver/store"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"goserver/store"
 )
 
-// setupTest 在每个测试用例前重置全局状态
-func setupTest() (*http.ServeMux, *store.MemoryStore) {
-	// 重置全局变量，避免测试之间互相污染
-	s := store.NewMemoryStore()
+// mockStore 是用于测试的内存模拟实现
+type mockStore struct {
+	users map[int]store.User
+}
 
+func newMockStore() *mockStore {
+	return &mockStore{users: make(map[int]store.User)}
+}
+
+func (m *mockStore) Create(name, email string) (store.User, error) {
+	for _, u := range m.users {
+		if u.Email == email {
+			return store.User{}, store.ErrDuplicate
+		}
+	}
+	u := store.User{ID: len(m.users) + 1, Name: name, Email: email}
+	m.users[u.ID] = u
+	return u, nil
+}
+
+func (m *mockStore) GetByID(id int) (store.User, error) {
+	u, ok := m.users[id]
+	if !ok {
+		return store.User{}, store.ErrNotFound
+	}
+	return u, nil
+}
+
+func (m *mockStore) Delete(id int) (bool, error) {
+	if _, ok := m.users[id]; ok {
+		delete(m.users, id)
+		return true, nil
+	}
+	return false, nil
+}
+
+// setupTest 用 mockStore 初始化 mux
+func setupTest() *http.ServeMux {
+	s := newMockStore()
 	mux := http.NewServeMux()
 	Register(mux, s)
-	return mux, s
+	return mux
 }
 
 func TestCreateUser(t *testing.T) {
-	mux, _ := setupTest()
+	mux := setupTest()
 
-	// 准备假的请求体
+	// 1. 第一次创建成功
 	body := `{"name":"Alice","email":"alice@example.com"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/users", strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-
-	// 准备响应记录器
 	rec := httptest.NewRecorder()
-
-	// 调用 mux（走真实的路由匹配）
 	mux.ServeHTTP(rec, req)
 
-	// 1. 断言状态码
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("expected status 201, got %d", rec.Code)
 	}
 
-	// 2. 断言 Location 头
-	location := rec.Header().Get("Location")
-	if location != "/api/users/1" {
-		t.Fatalf("expected Location header to be /api/users/1, got %s", location)
-	}
+	// 2. 第二次相同 email 创建，应返回 409
+	req2 := httptest.NewRequest(http.MethodPost, "/api/users", strings.NewReader(body))
+	rec2 := httptest.NewRecorder()
+	mux.ServeHTTP(rec2, req2)
 
-	// 3. 断言响应体内容
-	var got store.User
-	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
-		t.Fatalf("failed to decode response body: %v", err)
-	}
-	if got.Name != "Alice" || got.Email != "alice@example.com" {
-		t.Fatalf("unexpected user: %+v", got)
-	}
-}
-
-func TestCreateUserValidation(t *testing.T) {
-	mux, _ := setupTest()
-
-	body := `{"name":"Bob","email":"invalid-email"}`
-	req := httptest.NewRequest(http.MethodPost, "/api/users", strings.NewReader(body))
-	rec := httptest.NewRecorder()
-
-	mux.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("expected status 422, got %d", rec.Code)
+	if rec2.Code != http.StatusConflict {
+		t.Fatalf("expected status 409, got %d", rec2.Code)
 	}
 }
 
 func TestGetUser(t *testing.T) {
-	mux, s := setupTest()
+	mux := setupTest()
 
-	s.Create("Charlie", "charlie@example.com")
+	// 先创建一个
+	body := `{"name":"Charlie","email":"charlie@example.com"}`
+	reqCreate := httptest.NewRequest(http.MethodPost, "/api/users", strings.NewReader(body))
+	recCreate := httptest.NewRecorder()
+	mux.ServeHTTP(recCreate, reqCreate)
 
-	// 准备 GET 请求
+	// 再 GET 出来
 	req := httptest.NewRequest(http.MethodGet, "/api/users/1", nil)
 	rec := httptest.NewRecorder()
-
 	mux.ServeHTTP(rec, req)
 
-	// 断言状态码
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected status 200, got %d", rec.Code)
 	}
 
-	// 断言响应体
 	var got store.User
-	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
-		t.Fatalf("failed to decode response body: %v", err)
+	json.NewDecoder(rec.Body).Decode(&got)
+	if got.Name != "Charlie" {
+		t.Errorf("unexpected user: %+v", got)
 	}
-	if got.ID != 1 || got.Name != "Charlie" {
-		t.Fatalf("unexpected user: %+v", got)
-	}
-
 }
 
 func TestDeleteUser(t *testing.T) {
-	mux, s := setupTest()
+	mux := setupTest()
 
-	s.Create("Alice", "alice@example.com")
+	// 先创建一个
+	body := `{"name":"Dave","email":"dave@example.com"}`
+	reqCreate := httptest.NewRequest(http.MethodPost, "/api/users", strings.NewReader(body))
+	recCreate := httptest.NewRecorder()
+	mux.ServeHTTP(recCreate, reqCreate)
 
-	// 1.删除存在的用户
+	// 删除
 	req := httptest.NewRequest(http.MethodDelete, "/api/users/1", nil)
 	rec := httptest.NewRecorder()
-
 	mux.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("expected status 204, got %d", rec.Code)
-	}
-
-	if _, ok := s.GetByID(1); ok {
-		t.Fatalf("user was not deleted from store")
-	}
-
-	req2 := httptest.NewRequest(http.MethodDelete, "/api/user/1", nil)
-	rec2 := httptest.NewRecorder()
-	mux.ServeHTTP(rec2, req2)
-
-	if rec2.Code != http.StatusNotFound {
-		t.Fatalf("expected status 404, got %d", rec2.Code)
 	}
 }

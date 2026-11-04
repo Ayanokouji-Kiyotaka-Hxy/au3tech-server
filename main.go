@@ -15,8 +15,12 @@ import (
 )
 
 func main() {
+	dsn := "root:123456@tcp(127.0.0.1:3306)/goserver?charset=utf8mb4&parseTime=True&loc=Local"
 	// 初始化数据存储
-	userStore := store.NewMemoryStore()
+	userStore, err := store.NewMySQLStore(dsn)
+	if err != nil {
+		log.Fatalf("failed to connect MySQL: %v", err)
+	}
 
 	mux := http.NewServeMux()
 	handler.Register(mux, userStore)

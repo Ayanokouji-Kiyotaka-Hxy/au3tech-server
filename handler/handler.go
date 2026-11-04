@@ -12,7 +12,7 @@ import (
 
 // UserHandler 持有所有的依赖
 type UserHandler struct {
-	store *store.MemoryStore
+	store store.Store // 依赖接口
 }
 
 // CreateUserRequest 描述的是 HTTP 的请求体。
@@ -37,7 +37,7 @@ func (r CreateUserRequest) Validate() []string {
 }
 
 // Register 注册路由, 将 store 传入
-func Register(mux *http.ServeMux, s *store.MemoryStore) {
+func Register(mux *http.ServeMux, s store.Store) {
 	h := &UserHandler{store: s}
 
 	mux.HandleFunc("GET /healthz", healthz)
@@ -61,8 +61,8 @@ func (h *UserHandler) getUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 调用 store 的方法
-	user, ok := h.store.GetByID(id)
-	if !ok {
+	user, err := h.store.GetByID(id)
+	if err != nil {
 		response.Error(w, http.StatusNotFound, "user not found")
 		return
 	}
@@ -94,7 +94,15 @@ func (h *UserHandler) createUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user := h.store.Create(req.Name, req.Email)
+	user, err := h.store.Create(req.Name, req.Email)
+	if err != nil {
+		if errors.Is(err, store.ErrDuplicate) {
+			response.Error(w, http.StatusConflict, "email already exists")
+			return
+		}
+		response.Error(w, http.StatusInternalServerError, "failed to create user: "+err.Error())
+		return
+	}
 
 	// Location 必须在写 header 前设置
 	w.Header().Set("Location", "/api/users/"+strconv.Itoa(user.ID))
@@ -110,7 +118,11 @@ func (h *UserHandler) deleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ok := h.store.Delete(id)
+	ok, err := h.store.Delete(id)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "failed to delete user: "+err.Error())
+		return
+	}
 	if !ok {
 		response.Error(w, http.StatusNotFound, "user not found")
 		return
