@@ -15,15 +15,24 @@ type UserHandler struct {
 	store store.Store // 依赖接口
 }
 
-// CreateUserRequest 描述的是 HTTP 的请求体。
+// CreateUserRequest  创建用户请求体。
 type CreateUserRequest struct {
 	Name  string `json:"name"`
 	Email string `json:"email"`
 }
 
+// UpdateUserRequest 更新用户请求体
 type UpdateUserRequest struct {
 	Name  *string `json:"name"`
 	Email *string `json:"email"`
+}
+
+// ListUsersResponse 列表查询响应体
+type ListUsersResponse struct {
+	Data  []store.User `json:"data"`
+	Total int          `json:"total"`
+	Page  int          `json:"page"`
+	Size  int          `json:"size"`
 }
 
 // Validate 返回所有校验错误，空切片表示通过。
@@ -50,6 +59,7 @@ func Register(mux *http.ServeMux, s store.Store) {
 	mux.HandleFunc("POST /api/users", h.createUser)
 	mux.HandleFunc("DELETE /api/users/{id}", h.deleteUser)
 	mux.HandleFunc("PUT /api/users/{id}", h.updateUser)
+	mux.HandleFunc("GET /api/users", h.listUsers)
 }
 
 func healthz(w http.ResponseWriter, r *http.Request) {
@@ -190,4 +200,36 @@ func (h *UserHandler) updateUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.JSON(w, http.StatusOK, updated)
+}
+
+func (h *UserHandler) listUsers(w http.ResponseWriter, r *http.Request) {
+	// 解析 Query 参数
+	query := r.URL.Query()
+	pageStr := query.Get("page")
+	sizeStr := query.Get("size")
+
+	page, err := strconv.Atoi(pageStr)
+	if err != nil {
+		page = 1
+	}
+
+	size, err := strconv.Atoi(sizeStr)
+	if err != nil || size < 1 || size > 100 {
+		size = 10
+	}
+
+	users, total, err := h.store.List(page, size)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "fail to list users")
+		return
+	}
+
+	resp := ListUsersResponse{
+		Data:  users,
+		Total: total,
+		Page:  page,
+		Size:  size,
+	}
+
+	response.JSON(w, http.StatusOK, resp)
 }

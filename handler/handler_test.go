@@ -63,6 +63,25 @@ func (m *mockStore) Update(id int, name, email string) (store.User, error) {
 	return u, nil
 }
 
+func (m *mockStore) List(page, size int) ([]store.User, int, error) {
+	all := make([]store.User, 0, len(m.users))
+	for _, u := range m.users {
+		all = append(all, u)
+	}
+
+	total := len(all)
+	start := (page - 1) * size
+	if start >= total {
+		return []store.User{}, total, nil
+	}
+	end := start + size
+	if end > total {
+		end = total
+	}
+
+	return all[start:end], total, nil
+}
+
 // setupTest 用 mockStore 初始化 mux
 func setupTest() *http.ServeMux {
 	s := newMockStore()
@@ -164,5 +183,38 @@ func TestUpdateUser(t *testing.T) {
 	}
 	if updated.Email != "alice@example.com" {
 		t.Errorf("expected email to remain unchanged, got '%s'", updated.Email)
+	}
+}
+
+// 新增测试用例
+func TestListUsers(t *testing.T) {
+	mux := setupTest()
+
+	// 建两个用户
+	body1 := `{"name":"User1","email":"u1@ex.com"}`
+	req1 := httptest.NewRequest(http.MethodPost, "/api/users", strings.NewReader(body1))
+	mux.ServeHTTP(httptest.NewRecorder(), req1)
+
+	body2 := `{"name":"User2","email":"u2@ex.com"}`
+	req2 := httptest.NewRequest(http.MethodPost, "/api/users", strings.NewReader(body2))
+	mux.ServeHTTP(httptest.NewRecorder(), req2)
+
+	// 请求列表
+	req := httptest.NewRequest(http.MethodGet, "/api/users?page=1&size=10", nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+
+	var resp ListUsersResponse
+	json.NewDecoder(rec.Body).Decode(&resp)
+
+	if resp.Total != 2 {
+		t.Errorf("expected total 2, got %d", resp.Total)
+	}
+	if len(resp.Data) != 2 {
+		t.Errorf("expected 2 users in data, got %d", len(resp.Data))
 	}
 }

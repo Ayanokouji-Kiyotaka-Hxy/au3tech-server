@@ -24,6 +24,7 @@ type Store interface {
 	GetByID(id int) (User, error)
 	Delete(id int) (bool, error)
 	Update(id int, name, email string) (User, error)
+	List(page, size int) ([]User, int, error)
 }
 
 // 确保 MySQLStore 实现了 Store 接口
@@ -125,4 +126,40 @@ func (s *MySQLStore) Update(id int, name, email string) (User, error) {
 		Name:  name,
 		Email: email,
 	}, nil
+}
+
+// List 列表查询
+func (s *MySQLStore) List(page, size int) ([]User, int, error) {
+	// 查询总条数
+	var total int
+	err := s.db.QueryRow("SELECT COUNT(*) FROM users").Scan(&total)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	offset := (page - 1) * size
+	rows, err := s.db.Query(
+		"SELECT id,name, email FROM users ORDER BY id DESC LIMIT ? OFFSET ?", size, offset,
+	)
+
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	users := make([]User, 0, size)
+
+	for rows.Next() {
+		var u User
+		if err := rows.Scan(&u.ID, &u.Name, &u.Email); err != nil {
+			return nil, 0, err
+		}
+		users = append(users, u)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+
+	return users, total, nil
 }
