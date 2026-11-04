@@ -3,10 +3,10 @@
 BINARY :=bin/goserver.exe
 
 run: 
-	go run .
+	go run cmd/server/main.go
 
 build:
-	go build -o $(BINARY) .
+	go build -o $(BINARY) cmd/server/main.go
 
 test:
 	go test ./...

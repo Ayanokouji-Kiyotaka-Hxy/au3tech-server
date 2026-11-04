@@ -11,9 +11,9 @@ import (
 
 	"github.com/joho/godotenv"
 
-	"goserver/handler"
-	"goserver/middleware"
-	"goserver/store"
+	"goserver/internal/handler"
+	"goserver/internal/middleware"
+	"goserver/internal/store"
 )
 
 func main() {

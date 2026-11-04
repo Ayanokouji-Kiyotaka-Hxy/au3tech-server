@@ -4,13 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"goserver/response"
-	"goserver/store"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"goserver/internal/store"
+	"goserver/pkg/response"
 )
 
 // UserHandler 持有所有的依赖

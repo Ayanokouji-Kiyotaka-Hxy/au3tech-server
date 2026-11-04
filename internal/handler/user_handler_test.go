@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"goserver/store"
+	"goserver/internal/store"
 )
 
 // mockStore 是用于测试的内存模拟实现
