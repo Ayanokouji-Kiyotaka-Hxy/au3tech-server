@@ -9,13 +9,24 @@ import (
 	"os/signal"
 	"time"
 
+	"github.com/joho/godotenv"
+
 	"goserver/handler"
 	"goserver/middleware"
 	"goserver/store"
 )
 
 func main() {
-	dsn := "root:123456@tcp(127.0.0.1:3306)/goserver?charset=utf8mb4&parseTime=True&loc=Local"
+	// 加载 .env 文件
+	if err := godotenv.Load(); err != nil {
+		log.Println("warning: no .env file found, relying on system environment variables")
+	}
+
+	dsn := os.Getenv("DB_DSN")
+	if dsn == "" {
+		log.Fatal("missing required environment variable: DB_DSN")
+	}
+
 	// 初始化数据存储
 	userStore, err := store.NewMySQLStore(dsn)
 	if err != nil {
