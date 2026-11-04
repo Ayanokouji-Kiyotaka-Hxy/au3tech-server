@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"goserver/response"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // UserHandler 持有所有的依赖
@@ -75,8 +77,11 @@ func (h *UserHandler) getUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+
 	// 调用 store 的方法
-	user, err := h.store.GetByID(id)
+	user, err := h.store.GetByID(ctx, id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			response.Error(w, http.StatusNotFound, "user not found")
@@ -114,7 +119,10 @@ func (h *UserHandler) createUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := h.store.Create(req.Name, req.Email)
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+
+	user, err := h.store.Create(ctx, req.Name, req.Email)
 	if err != nil {
 		if errors.Is(err, store.ErrDuplicate) {
 			response.Error(w, http.StatusConflict, "email already exists")
@@ -139,7 +147,10 @@ func (h *UserHandler) deleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ok, err := h.store.Delete(id)
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+
+	ok, err := h.store.Delete(ctx, id)
 	if err != nil {
 		slog.Error("failed to delete user", "error", err, "id", id)
 		response.Error(w, http.StatusInternalServerError, "failed to delete user: "+err.Error())
@@ -167,7 +178,10 @@ func (h *UserHandler) updateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	existing, err := h.store.GetByID(id)
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+
+	existing, err := h.store.GetByID(ctx, id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			response.Error(w, http.StatusNotFound, "user not found")
@@ -195,7 +209,7 @@ func (h *UserHandler) updateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	updated, err := h.store.Update(id, name, email)
+	updated, err := h.store.Update(ctx, id, name, email)
 	if err != nil {
 		if errors.Is(err, store.ErrDuplicate) {
 			response.Error(w, http.StatusConflict, "email already exists")
@@ -225,7 +239,10 @@ func (h *UserHandler) listUsers(w http.ResponseWriter, r *http.Request) {
 		size = 10
 	}
 
-	users, total, err := h.store.List(page, size)
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+
+	users, total, err := h.store.List(ctx, page, size)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "fail to list users")
 		return

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 
@@ -20,11 +21,11 @@ type User struct {
 
 // Store 定义数据存储的接口
 type Store interface {
-	Create(name, email string) (User, error)
-	GetByID(id int) (User, error)
-	Delete(id int) (bool, error)
-	Update(id int, name, email string) (User, error)
-	List(page, size int) ([]User, int, error)
+	Create(ctx context.Context, name, email string) (User, error)
+	GetByID(ctx context.Context, id int) (User, error)
+	Update(ctx context.Context, id int, name, email string) (User, error)
+	Delete(ctx context.Context, id int) (bool, error)
+	List(ctx context.Context, page, size int) ([]User, int, error)
 }
 
 // 确保 MySQLStore 实现了 Store 接口
@@ -53,8 +54,8 @@ func NewMySQLStore(dsn string) (*MySQLStore, error) {
 }
 
 // Create 新建一个用户并返回
-func (s *MySQLStore) Create(name, email string) (User, error) {
-	result, err := s.db.Exec("INSERT INTO users (name, email) VALUES (?, ?)", name, email)
+func (s *MySQLStore) Create(ctx context.Context, name, email string) (User, error) {
+	result, err := s.db.ExecContext(ctx, "INSERT INTO users (name, email) VALUES (?, ?)", name, email)
 
 	if err != nil {
 		var mysqlErr *mysql.MySQLError
@@ -77,9 +78,9 @@ func (s *MySQLStore) Create(name, email string) (User, error) {
 }
 
 // GetByID 根据 ID 查找用户
-func (s *MySQLStore) GetByID(id int) (User, error) {
+func (s *MySQLStore) GetByID(ctx context.Context, id int) (User, error) {
 	var u User
-	err := s.db.QueryRow("SELECT id, name, email FROM users WHERE id = ?", id).Scan(&u.ID, &u.Name, &u.Email)
+	err := s.db.QueryRowContext(ctx, "SELECT id, name, email FROM users WHERE id = ?", id).Scan(&u.ID, &u.Name, &u.Email)
 
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
@@ -91,8 +92,8 @@ func (s *MySQLStore) GetByID(id int) (User, error) {
 }
 
 // Delete 根据 ID 删除用户
-func (s *MySQLStore) Delete(id int) (bool, error) {
-	result, err := s.db.Exec("DELETE FROM users WHERE id = ?", id)
+func (s *MySQLStore) Delete(ctx context.Context, id int) (bool, error) {
+	result, err := s.db.ExecContext(ctx, "DELETE FROM users WHERE id = ?", id)
 
 	if err != nil {
 		return false, err
@@ -105,14 +106,14 @@ func (s *MySQLStore) Delete(id int) (bool, error) {
 }
 
 // Update 更新用户信息
-func (s *MySQLStore) Update(id int, name, email string) (User, error) {
+func (s *MySQLStore) Update(ctx context.Context, id int, name, email string) (User, error) {
 	// 1. 判断用户是否存在
-	_, err := s.GetByID(id)
+	_, err := s.GetByID(ctx, id)
 	if err != nil {
 		return User{}, err
 	}
 
-	_, err = s.db.Exec("UPDATE users SET name = ?, email = ? WHERE id = ?", name, email, id)
+	_, err = s.db.ExecContext(ctx, "UPDATE users SET name = ?, email = ? WHERE id = ?", name, email, id)
 	if err != nil {
 		var mysqlErr *mysql.MySQLError
 		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
@@ -129,17 +130,19 @@ func (s *MySQLStore) Update(id int, name, email string) (User, error) {
 }
 
 // List 列表查询
-func (s *MySQLStore) List(page, size int) ([]User, int, error) {
+func (s *MySQLStore) List(ctx context.Context, page, size int) ([]User, int, error) {
 	// 查询总条数
 	var total int
-	err := s.db.QueryRow("SELECT COUNT(*) FROM users").Scan(&total)
+	err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM users").Scan(&total)
 	if err != nil {
 		return nil, 0, err
 	}
 
 	offset := (page - 1) * size
-	rows, err := s.db.Query(
-		"SELECT id,name, email FROM users ORDER BY id DESC LIMIT ? OFFSET ?", size, offset,
+	rows, err := s.db.QueryContext(ctx,
+		"SELECT id,name, email FROM users ORDER BY id DESC LIMIT ? OFFSET ?",
+		size,
+		offset,
 	)
 
 	if err != nil {

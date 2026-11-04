@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -19,7 +20,7 @@ func newMockStore() *mockStore {
 	return &mockStore{users: make(map[int]store.User)}
 }
 
-func (m *mockStore) Create(name, email string) (store.User, error) {
+func (m *mockStore) Create(ctx context.Context, name, email string) (store.User, error) {
 	for _, u := range m.users {
 		if u.Email == email {
 			return store.User{}, store.ErrDuplicate
@@ -30,7 +31,7 @@ func (m *mockStore) Create(name, email string) (store.User, error) {
 	return u, nil
 }
 
-func (m *mockStore) GetByID(id int) (store.User, error) {
+func (m *mockStore) GetByID(ctx context.Context, id int) (store.User, error) {
 	u, ok := m.users[id]
 	if !ok {
 		return store.User{}, store.ErrNotFound
@@ -38,7 +39,7 @@ func (m *mockStore) GetByID(id int) (store.User, error) {
 	return u, nil
 }
 
-func (m *mockStore) Delete(id int) (bool, error) {
+func (m *mockStore) Delete(ctx context.Context, id int) (bool, error) {
 	if _, ok := m.users[id]; ok {
 		delete(m.users, id)
 		return true, nil
@@ -46,7 +47,7 @@ func (m *mockStore) Delete(id int) (bool, error) {
 	return false, nil
 }
 
-func (m *mockStore) Update(id int, name, email string) (store.User, error) {
+func (m *mockStore) Update(ctx context.Context, id int, name, email string) (store.User, error) {
 	u, ok := m.users[id]
 	if !ok {
 		return store.User{}, store.ErrNotFound
@@ -63,7 +64,7 @@ func (m *mockStore) Update(id int, name, email string) (store.User, error) {
 	return u, nil
 }
 
-func (m *mockStore) List(page, size int) ([]store.User, int, error) {
+func (m *mockStore) List(ctx context.Context, page, size int) ([]store.User, int, error) {
 	all := make([]store.User, 0, len(m.users))
 	for _, u := range m.users {
 		all = append(all, u)
