@@ -46,6 +46,23 @@ func (m *mockStore) Delete(id int) (bool, error) {
 	return false, nil
 }
 
+func (m *mockStore) Update(id int, name, email string) (store.User, error) {
+	u, ok := m.users[id]
+	if !ok {
+		return store.User{}, store.ErrNotFound
+	}
+	// 检查 email 是否和其他人冲突
+	for otherID, otherU := range m.users {
+		if otherID != id && otherU.Email == email {
+			return store.User{}, store.ErrDuplicate
+		}
+	}
+	u.Name = name
+	u.Email = email
+	m.users[id] = u
+	return u, nil
+}
+
 // setupTest 用 mockStore 初始化 mux
 func setupTest() *http.ServeMux {
 	s := newMockStore()
@@ -118,5 +135,34 @@ func TestDeleteUser(t *testing.T) {
 
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("expected status 204, got %d", rec.Code)
+	}
+}
+
+func TestUpdateUser(t *testing.T) {
+	mux := setupTest()
+
+	// 1. 建一个初始用户
+	body := `{"name":"Alice","email":"alice@example.com"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/users", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	// 2. 发一个只修改 name 的 PUT 请求（局部更新）
+	updateBody := `{"name":"Alice Smith"}`
+	req2 := httptest.NewRequest(http.MethodPut, "/api/users/1", strings.NewReader(updateBody))
+	rec2 := httptest.NewRecorder()
+	mux.ServeHTTP(rec2, req2)
+
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d", rec2.Code)
+	}
+
+	var updated store.User
+	json.NewDecoder(rec2.Body).Decode(&updated)
+	if updated.Name != "Alice Smith" {
+		t.Errorf("expected name to be 'Alice Smith', got '%s'", updated.Name)
+	}
+	if updated.Email != "alice@example.com" {
+		t.Errorf("expected email to remain unchanged, got '%s'", updated.Email)
 	}
 }

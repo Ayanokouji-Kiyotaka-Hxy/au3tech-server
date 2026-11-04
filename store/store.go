@@ -23,6 +23,7 @@ type Store interface {
 	Create(name, email string) (User, error)
 	GetByID(id int) (User, error)
 	Delete(id int) (bool, error)
+	Update(id int, name, email string) (User, error)
 }
 
 // 确保 MySQLStore 实现了 Store 接口
@@ -100,4 +101,28 @@ func (s *MySQLStore) Delete(id int) (bool, error) {
 		return false, err
 	}
 	return affected > 0, nil
+}
+
+// Update 更新用户信息
+func (s *MySQLStore) Update(id int, name, email string) (User, error) {
+	// 1. 判断用户是否存在
+	_, err := s.GetByID(id)
+	if err != nil {
+		return User{}, err
+	}
+
+	_, err = s.db.Exec("UPDATE users SET name = ?, email = ? WHERE id = ?", name, email, id)
+	if err != nil {
+		var mysqlErr *mysql.MySQLError
+		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
+			return User{}, ErrDuplicate
+		}
+		return User{}, err
+	}
+
+	return User{
+		ID:    id,
+		Name:  name,
+		Email: email,
+	}, nil
 }

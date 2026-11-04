@@ -21,6 +21,11 @@ type CreateUserRequest struct {
 	Email string `json:"email"`
 }
 
+type UpdateUserRequest struct {
+	Name  *string `json:"name"`
+	Email *string `json:"email"`
+}
+
 // Validate 返回所有校验错误，空切片表示通过。
 func (r CreateUserRequest) Validate() []string {
 	var errs []string
@@ -44,6 +49,7 @@ func Register(mux *http.ServeMux, s store.Store) {
 	mux.HandleFunc("GET /api/users/{id}", h.getUser)
 	mux.HandleFunc("POST /api/users", h.createUser)
 	mux.HandleFunc("DELETE /api/users/{id}", h.deleteUser)
+	mux.HandleFunc("PUT /api/users/{id}", h.updateUser)
 }
 
 func healthz(w http.ResponseWriter, r *http.Request) {
@@ -129,4 +135,59 @@ func (h *UserHandler) deleteUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *UserHandler) updateUser(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid id: must be an integer")
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	var req UpdateUserRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+
+	existing, err := h.store.GetByID(id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "user not found")
+		} else {
+			response.Error(w, http.StatusInternalServerError, "internale server error")
+		}
+		return
+	}
+
+	name := existing.Name
+	if req.Name != nil {
+		name = *req.Name
+	}
+	email := existing.Email
+	if req.Email != nil {
+		email = *req.Email
+	}
+
+	cr := CreateUserRequest{
+		Name:  name,
+		Email: email,
+	}
+	if errs := cr.Validate(); len(errs) > 0 {
+		response.Error(w, http.StatusUnprocessableEntity, strings.Join(errs, "; "))
+		return
+	}
+
+	updated, err := h.store.Update(id, name, email)
+	if err != nil {
+		if errors.Is(err, store.ErrDuplicate) {
+			response.Error(w, http.StatusConflict, "email already exists")
+			return
+		}
+		response.Error(w, http.StatusInternalServerError, "fail to update user")
+		return
+	}
+
+	response.JSON(w, http.StatusOK, updated)
 }
