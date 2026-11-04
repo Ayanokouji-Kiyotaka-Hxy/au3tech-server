@@ -5,6 +5,7 @@ import (
 	"errors"
 	"goserver/response"
 	"goserver/store"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -68,9 +69,7 @@ func healthz(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *UserHandler) getUser(w http.ResponseWriter, r *http.Request) {
-	idStr := r.PathValue("id")
-
-	id, err := strconv.Atoi(idStr)
+	id, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil {
 		response.Error(w, http.StatusBadRequest, "invalid id: must be an integer")
 		return
@@ -79,7 +78,12 @@ func (h *UserHandler) getUser(w http.ResponseWriter, r *http.Request) {
 	// 调用 store 的方法
 	user, err := h.store.GetByID(id)
 	if err != nil {
-		response.Error(w, http.StatusNotFound, "user not found")
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "user not found")
+		} else {
+			slog.Error("failed to get user", "errors", err, "id", id)
+			response.Error(w, http.StatusInternalServerError, "interval server error")
+		}
 		return
 	}
 
@@ -116,6 +120,7 @@ func (h *UserHandler) createUser(w http.ResponseWriter, r *http.Request) {
 			response.Error(w, http.StatusConflict, "email already exists")
 			return
 		}
+		slog.Error("failed to create user", "error", err)
 		response.Error(w, http.StatusInternalServerError, "failed to create user: "+err.Error())
 		return
 	}
@@ -136,6 +141,7 @@ func (h *UserHandler) deleteUser(w http.ResponseWriter, r *http.Request) {
 
 	ok, err := h.store.Delete(id)
 	if err != nil {
+		slog.Error("failed to delete user", "error", err, "id", id)
 		response.Error(w, http.StatusInternalServerError, "failed to delete user: "+err.Error())
 		return
 	}
@@ -195,6 +201,7 @@ func (h *UserHandler) updateUser(w http.ResponseWriter, r *http.Request) {
 			response.Error(w, http.StatusConflict, "email already exists")
 			return
 		}
+		slog.Error("failed to update user", "error", err, "id", id)
 		response.Error(w, http.StatusInternalServerError, "fail to update user")
 		return
 	}

@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -17,20 +17,32 @@ import (
 )
 
 func main() {
+	// 初始化结构化日志
+	var slogHandler slog.Handler
+	if os.Getenv("ENV") == "production" {
+		slogHandler = slog.NewJSONHandler(os.Stdout, nil)
+	} else {
+		slogHandler = slog.NewTextHandler(os.Stdout, nil)
+	}
+	logger := slog.New(slogHandler)
+	slog.SetDefault(logger) // 设为全局默认，替换掉旧的 log
+
 	// 加载 .env 文件
 	if err := godotenv.Load(); err != nil {
-		log.Println("warning: no .env file found, relying on system environment variables")
+		slog.Warn("warning: no .env file found, relying on system environment variables")
 	}
 
 	dsn := os.Getenv("DB_DSN")
 	if dsn == "" {
-		log.Fatal("missing required environment variable: DB_DSN")
+		slog.Error("missing required environment variable: DB_DSN")
+		os.Exit(1)
 	}
 
 	// 初始化数据存储
 	userStore, err := store.NewMySQLStore(dsn)
 	if err != nil {
-		log.Fatalf("failed to connect MySQL: %v", err)
+		slog.Error("failed to connect database", "error", err)
+		os.Exit(1)
 	}
 
 	mux := http.NewServeMux()
@@ -53,23 +65,24 @@ func main() {
 	defer stop()
 
 	go func() {
-		log.Println("server listening on http://localhost" + addr)
+		slog.Info("server listening on http://localhost" + addr)
 
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("listen error: %v", err)
+			slog.Error("listen error", "error", err)
+			os.Exit(1)
 		}
 	}()
 
 	// 主流程阻塞在这里，直到收到信号
 	<-ctx.Done()
-	log.Println("shutting down server...")
+	slog.Info("shutting down server...")
 
 	// 给 10s 请求缓冲时间
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Printf("shutdown error: %v", err)
+		slog.Error("shutdown error", "error", err)
 	}
-	log.Println("server stopped")
+	slog.Info("server stopped")
 }
