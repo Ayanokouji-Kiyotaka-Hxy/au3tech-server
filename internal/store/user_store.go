@@ -9,6 +9,10 @@ import (
 	_ "github.com/go-sql-driver/mysql"
 )
 
+type MySQLStore struct {
+	db *sql.DB
+}
+
 var ErrNotFound = errors.New("record not found")
 var ErrDuplicate = errors.New("record already exists")
 
@@ -30,10 +34,6 @@ type Store interface {
 
 // 确保 MySQLStore 实现了 Store 接口
 var _ Store = (*MySQLStore)(nil)
-
-type MySQLStore struct {
-	db *sql.DB
-}
 
 func NewMySQLStore(dsn string) (*MySQLStore, error) {
 	db, err := sql.Open("mysql", dsn)

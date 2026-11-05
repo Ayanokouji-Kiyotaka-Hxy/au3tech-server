@@ -1,0 +1,69 @@
+package model
+
+import "time"
+
+// ! ----- 分类 material_categories -----
+type MaterialCategory struct {
+	ID        int       `json:"id"`
+	ParentID  *int      `json:"parentId"`
+	Slug      string    `json:"slug"`
+	Source    string    `json:"source"`
+	Name      string    `json:"name"`
+	SortOrder int       `json:"sortOrder"`
+	VendorKey *string   `json:"vendorKey"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	Children []*MaterialCategory `json:"children,omitempty"`
+}
+
+// ! ----- 材料特性 material_features -----
+type MaterialFeature struct {
+	ID        int     `json:"id"`
+	Slug      *string `json:"slug"`
+	IconRef   *string `json:"iconRef"`
+	DetailURL *string `json:"detailUrl"`
+	SortOrder int     `json:"sortOrder"`
+
+	Name        string `json:"name"`        // locale 获取
+	Description string `json:"description"` // locale 获取
+}
+
+// ! ----- 材料实体 materials -----
+type Material struct {
+	ID               int       `json:"id"`
+	StableMaterialID string    `json:"stableMaterialId"`
+	CategoryID       int       `json:"categoryId"`
+	Source           string    `json:"source"`
+	Name             string    `json:"name"`
+	SearchText       *string   `json:"searchText"`
+	Remark           *string   `json:"remark"`
+	PurchaseURL      *string   `json:"purchaseURL"`
+	Brand            *string   `json:"brand"`
+	CoverImageRef    *string   `json:"coverImageRef"`
+	ThicknessMn      *float64  `json:"thicknessMm"`
+	Characteristics  *string   `json:"characteristics"`
+	CreatedAt        time.Time `json:"createdAt"`
+	UpdatedAt        time.Time `json:"updatedAt"`
+
+	FeatureIDs []int            `json:"featureIds"`        // 多对多关联
+	Schemes    []MaterialScheme `json:"schemes,omitempty"` // 嵌套方案
+}
+
+// ! ----- 工艺方案 material_schemes -----
+type MaterialScheme struct {
+	ID                     int       `json:"id"`
+	MaterialID             int       `json:"materialId"`
+	StableSchemeID         *string   `json:"stableSchemeId"`
+	SchemeName             *string   `json:"schemeName"`
+	MachineID              string    `json:"machineId"`
+	ModeID                 string    `json:"modeId"`
+	ProcessType            *string   `json:"processType"`
+	LaserType              *string   `json:"laserType"`
+	IsDefault              bool      `json:"isDefault"`
+	ParamsJSON             string    `json:"paramsJson"`
+	EffectImageRef         *string   `json:"effectImageRef"`
+	MaterialTestMatrixJSON *string   `json:"materialTestMatrixJson"`
+	CreatedAt              time.Time `json:"createdAt"`
+	UpdatedAt              time.Time `json:"updatedAt"`
+}

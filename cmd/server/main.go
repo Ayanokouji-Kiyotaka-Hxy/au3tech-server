@@ -55,6 +55,10 @@ func main() {
 	assetHandler := handler.NewAssetHandler(assetSvc)
 	assetHandler.Register(mux)
 
+	featureSvc := service.NewFeatureService(dbStore)
+	materialHandler := handler.NewMaterialHandler(featureSvc)
+	materialHandler.Register(mux)
+
 	warpped := middleware.Logging(mux)
 
 	// 端口从环境变量读

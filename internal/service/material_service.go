@@ -1,0 +1,34 @@
+package service
+
+import (
+	"context"
+	"goserver/internal/model"
+	"goserver/internal/store"
+)
+
+// type MaterialService struct {
+// 	store store.MaterialStore
+// }
+
+type FeatureService struct {
+	store store.FeatureStore
+}
+
+func NewFeatureService(s store.FeatureStore) *FeatureService {
+	return &FeatureService{store: s}
+}
+
+// * 获取特性列表
+func (s *FeatureService) ListFeatures(ctx context.Context, locale string) ([]model.MaterialFeature, error) {
+	if locale == "" {
+		locale = "zh"
+	}
+	features, err := s.store.ListFeatures(ctx, locale)
+	if err != nil {
+		return nil, err
+	}
+
+	// ? 回退策略：如果选了 en 但查出来名字是空的，我们可以发起一次默认语言查询去补齐
+
+	return features, nil
+}
