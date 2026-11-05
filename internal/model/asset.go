@@ -23,7 +23,7 @@ type DesignAsset struct {
 	FileSize   *int64    `json:"fileSize"`
 	Type       string    `json:"type"`
 	Thumbnail  *string   `json:"thumbnail"`
-	MetaData   *string   `json:"metaData"`
+	Metadata   *string   `json:"metadata"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
 }
