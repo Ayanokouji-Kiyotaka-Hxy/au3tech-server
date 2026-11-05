@@ -24,29 +24,16 @@ func TestAssetStore(t *testing.T) {
 
 	ctx := context.Background()
 
-	desc := "测试分类描述"
-	c := &model.AssetCategory{
-		Name:        "测试分类_" + time.Now().Format("150405"), // 防止唯一键冲突
-		Color:       "#ffffff",
-		Description: &desc,
-		ModeKey:     "2d",
+	c := &model.AssetTag{
+		Name: "测试分类_" + time.Now().Format("150405"), // 防止唯一键冲突
 	}
 
 	// 测试创建
-	err = s.CreateCategory(ctx, c)
+	err = s.CreateTag(ctx, c)
 	if err != nil {
-		t.Fatalf("failed to create category: %v", err)
+		t.Fatalf("failed to create tag: %v", err)
 	}
 	if c.ID == 0 {
 		t.Error("expected ID > 0, got 0")
-	}
-
-	// 测试查询
-	got, err := s.GetCategoryByID(ctx, c.ID)
-	if err != nil {
-		t.Fatalf("failed to get category: %v", err)
-	}
-	if got.Name != c.Name {
-		t.Errorf("expected %s, got %s", c.Name, got.Name)
 	}
 }

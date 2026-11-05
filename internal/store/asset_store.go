@@ -2,36 +2,37 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"errors"
+	"fmt"
 	"goserver/internal/model"
+	"strings"
 
 	"github.com/go-sql-driver/mysql"
 )
 
 // AssetStore 定义素材库的数据访问接口
 type AssetStore interface {
-	CreateCategory(ctx context.Context, category *model.AssetCategory) error
-	GetCategoryByID(ctx context.Context, id int) (*model.AssetCategory, error)
-	ListCategories(ctx context.Context, modeKey string) ([]model.AssetCategory, error)
-	UpdateCategory(ctx context.Context, category *model.AssetCategory) error
-	DeleteCategory(ctx context.Context, id int) (bool, error)
+	// * 标签
+	CreateTag(ctx context.Context, tag *model.AssetTag) error
+	ListTags(ctx context.Context) ([]model.AssetTag, error)
+	DeleteTag(ctx context.Context, id int) (bool, error)
+
+	// * 素材
 	CreateAsset(ctx context.Context, asset *model.DesignAsset) error
-	ListAssets(ctx context.Context, categoryID int, assetType, keyword string, page, size int) ([]model.DesignAsset, int, error)
+	ListAssets(ctx context.Context, tagIDs []int, assetType, keyword string, page, size int) ([]model.DesignAsset, int, error)
 }
 
 // 确保 MySQLStore 实现了 AssetStore
 var _ AssetStore = (*MySQLStore)(nil)
 
-// 创建分类
-func (s *MySQLStore) CreateCategory(ctx context.Context, category *model.AssetCategory) error {
+// ! ----- 标签相关 -----
+
+// * 创建标签
+func (s *MySQLStore) CreateTag(ctx context.Context, tag *model.AssetTag) error {
 	res, err := s.db.ExecContext(
 		ctx,
-		"INSERT INTO asset_categories (name, color, description, mode_key) VALUES (?, ?, ?, ?)",
-		category.Name,
-		category.Color,
-		category.Description,
-		category.ModeKey,
+		"INSERT INTO asset_tags (name) VALUES (?)",
+		tag.Name,
 	)
 	if err != nil {
 		// 处理唯一键冲突
@@ -46,89 +47,37 @@ func (s *MySQLStore) CreateCategory(ctx context.Context, category *model.AssetCa
 	if err != nil {
 		return err
 	}
-	category.ID = int(id)
+	tag.ID = int(id)
 	return nil
 }
 
-// 根据 ID 查分类
-func (s *MySQLStore) GetCategoryByID(ctx context.Context, id int) (*model.AssetCategory, error) {
-	var c model.AssetCategory
-	err := s.db.QueryRowContext(
+// * 获取标签列表
+func (s *MySQLStore) ListTags(ctx context.Context) ([]model.AssetTag, error) {
+	rows, err := s.db.QueryContext(
 		ctx,
-		"SELECT id, name, color, description, mode_key, created_at, updated_at FROM asset_categories WHERE id = ?",
-		id,
-	).Scan(&c.ID, &c.Name, &c.Color, &c.Description, &c.ModeKey, &c.CreatedAt, &c.UpdatedAt)
-
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	return &c, nil
-}
-
-// 获取分类列表
-func (s *MySQLStore) ListCategories(ctx context.Context, modeKey string) ([]model.AssetCategory, error) {
-	query := "SELECT id, name, color, description, mode_key, created_at, updated_at FROM asset_categories"
-	var args []interface{}
-
-	if modeKey != "" {
-		query += " WHERE mode_key = ?"
-		args = append(args, modeKey)
-	}
-	query += " ORDER BY id DESC"
-
-	rows, err := s.db.QueryContext(ctx, query, args...)
+		"SELECT id, name, created_at, updated_at FROM asset_tags ORDER BY id DESC",
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	categories := make([]model.AssetCategory, 0)
+	tags := make([]model.AssetTag, 0)
 	for rows.Next() {
-		var c model.AssetCategory
-		err := rows.Scan(&c.ID, &c.Name, &c.Color, &c.Description, &c.ModeKey, &c.CreatedAt, &c.UpdatedAt)
+		var t model.AssetTag
+		err := rows.Scan(&t.ID, &t.Name, &t.CreatedAt, &t.UpdatedAt)
 		if err != nil {
 			return nil, err
 		}
-		categories = append(categories, c)
+		tags = append(tags, t)
 	}
 
-	return categories, rows.Err()
+	return tags, rows.Err()
 }
 
-// 更新分类
-func (s *MySQLStore) UpdateCategory(ctx context.Context, category *model.AssetCategory) error {
-	res, err := s.db.ExecContext(
-		ctx,
-		"UPDATE asset_categories SET name=?, color=?, description=?, mode_key=? WHERE id=?",
-		category.Name,
-		category.Color,
-		category.Description,
-		category.ModeKey,
-		category.ID,
-	)
-
-	if err != nil {
-		var mysqlErr *mysql.MySQLError
-		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
-			return ErrDuplicate
-		}
-		return err
-	}
-	affected, _ := res.RowsAffected()
-	if affected == 0 {
-		_, err := s.GetCategoryByID(ctx, category.ID)
-		return err
-	}
-	return nil
-}
-
-// 删除分类
-func (s *MySQLStore) DeleteCategory(ctx context.Context, id int) (bool, error) {
-	res, err := s.db.ExecContext(ctx, "DELETE FROM asset_categories WHERE id = ?", id)
+// * 删除标签
+func (s *MySQLStore) DeleteTag(ctx context.Context, id int) (bool, error) {
+	res, err := s.db.ExecContext(ctx, "DELETE FROM asset_tags WHERE id = ?", id)
 	if err != nil {
 		return false, err
 	}
@@ -136,60 +85,109 @@ func (s *MySQLStore) DeleteCategory(ctx context.Context, id int) (bool, error) {
 	return affected > 0, nil
 }
 
-// 创建素材
+// ! ----- 素材相关 -----
+
+// * 创建素材
 func (s *MySQLStore) CreateAsset(ctx context.Context, asset *model.DesignAsset) error {
-	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO design_assets (category_id, name, file_path, file_name, file_size, type, thumbnail, metadata) 
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		asset.CategoryID, asset.Name, asset.FilePath, asset.FileName, asset.FileSize, asset.Type, asset.Thumbnail, asset.Metadata,
-	)
+	// 开启事务
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		var mysqlErr *mysql.MySQLError
-		// 1062 唯一键冲突 (file_path 重复)，1452 外键约束 (category_id 不存在)
-		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
-			return ErrDuplicate
-		}
 		return err
 	}
-	id, _ := res.LastInsertId()
-	asset.ID = int(id)
-	return nil
+	defer tx.Rollback()
+
+	res, err := tx.ExecContext(
+		ctx,
+		`INSERT INTO design_assets (name, file_url, size, type, thumbnail, metadata) VALUES (?, ?, ?, ?, ?, ?)`,
+		asset.Name,
+		asset.FileURL,
+		asset.Size,
+		asset.Type,
+		asset.Thumbnail,
+		asset.Metadata,
+	)
+	if err != nil {
+		return err
+	}
+	assetID, _ := res.LastInsertId()
+	asset.ID = int(assetID)
+
+	if len(asset.TagIDs) > 0 {
+		valueStrings := make([]string, 0, len(asset.TagIDs))
+		valueArgs := make([]interface{}, 0, len(asset.TagIDs)*2)
+		for _, tagID := range asset.TagIDs {
+			valueStrings = append(valueStrings, "(?, ?)")
+			valueArgs = append(valueArgs, asset.ID, tagID)
+		}
+
+		query := fmt.Sprintf("INSERT INTO design_asset_tags (asset_id, tag_id) VALUES %s", strings.Join(valueStrings, ","))
+		_, err = tx.ExecContext(ctx, query, valueArgs...)
+		if err != nil {
+			return err
+		}
+	}
+
+	return tx.Commit()
 }
 
-// 获取素材列表
-func (s *MySQLStore) ListAssets(ctx context.Context, categoryID int, assetType, keyword string, page, size int) ([]model.DesignAsset, int, error) {
-	// 基础条件
-	whereClause := " WHERE 1=1"
+// * 获取素材列表
+func (s *MySQLStore) ListAssets(ctx context.Context, tagIDs []int, assetType, keyword string, page, size int) ([]model.DesignAsset, int, error) {
+	// 构建基础 WHERE 条件
+	var whereClauses []string
 	var args []interface{}
 
-	if categoryID > 0 {
-		whereClause += " AND category_id = ?"
-		args = append(args, categoryID)
-	}
 	if assetType != "" {
-		whereClause += " AND type = ?"
+		whereClauses = append(whereClauses, "a.type = ?")
 		args = append(args, assetType)
 	}
 	if keyword != "" {
-		whereClause += " AND name LIKE ?"
+		whereClauses = append(whereClauses, "a.name LIKE ?")
 		args = append(args, "%"+keyword+"%")
 	}
 
-	// 查总数
+	baseQuery := " FROM design_assets a"
+	if len(tagIDs) > 0 {
+		baseQuery += " JSON design_asset_tags at ON a.id = at.asset_id"
+	}
+	if len(whereClauses) > 0 {
+		baseQuery += " WHERE " + strings.Join(whereClauses, " AND ")
+	}
+
+	// 处理标签多选
+	groupAndHaving := ""
+	if len(tagIDs) > 0 {
+		placeholders := make([]string, 0, len(tagIDs))
+		for i, tagID := range tagIDs {
+			placeholders[i] = "?"
+			args = append(args, tagID)
+		}
+		whereOrTag := fmt.Sprintf(" AND at.tag_id IN (%s)", strings.Join(placeholders, ","))
+		if len(whereClauses) == 0 {
+			whereOrTag = " WHERE at.tag_id IN (" + strings.Join(placeholders, ",") + ")"
+		}
+
+		if len(whereClauses) > 0 {
+			baseQuery += whereOrTag
+		} else {
+			baseQuery += whereOrTag
+		}
+
+		groupAndHaving = fmt.Sprintf(" GROUP BY a.id HAVING COUNT(DISTINCT at.tag_id) = %d", len(tagIDs))
+	}
+
+	// 查询总数
+	countQuery := "SELECT COUNT(*) FROM (SELECT a.id " + baseQuery + groupAndHaving + "? AS temp_count"
 	var total int
-	countQuery := "SELECT COUNT(*) FROM design_assets" + whereClause
-	err := s.db.QueryRowContext(ctx, countQuery, args...).Scan(&total)
-	if err != nil {
+	if err := s.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
-	// 查列表
+	// 查询数据
 	offset := (page - 1) * size
-	listQuery := "SELECT id, category_id, name, file_path, file_name, file_size, type, thumbnail, metadata, created_at, updated_at FROM design_assets" +
-		whereClause + " ORDER BY id DESC LIMIT ? OFFSET ?"
-	args = append(args, size, offset)
+	listQuery := "SELECT a.id, a.name, a.file_url, a.size, a.type, a.thumbnail, a.metadata, a.created_at, a.updated_at " + baseQuery + groupAndHaving + " ORDER BY a.id DESC LIMIT ? OFFSET ?"
+	listArgs := append(args, size, offset)
 
-	rows, err := s.db.QueryContext(ctx, listQuery, args...)
+	rows, err := s.db.QueryContext(ctx, listQuery, listArgs...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -198,11 +196,22 @@ func (s *MySQLStore) ListAssets(ctx context.Context, categoryID int, assetType, 
 	assets := make([]model.DesignAsset, 0)
 	for rows.Next() {
 		var a model.DesignAsset
-		err := rows.Scan(&a.ID, &a.CategoryID, &a.Name, &a.FilePath, &a.FileName, &a.FileSize, &a.Type, &a.Thumbnail, &a.Metadata, &a.CreatedAt, &a.UpdatedAt)
-		if err != nil {
+		if err := rows.Scan(
+			&a.ID,
+			&a.Name,
+			&a.FileURL,
+			&a.Size,
+			&a.Type,
+			&a.Thumbnail,
+			&a.Metadata,
+			&a.CreatedAt,
+			&a.UpdatedAt,
+		); err != nil {
 			return nil, 0, err
 		}
+
 		assets = append(assets, a)
 	}
+
 	return assets, total, rows.Err()
 }

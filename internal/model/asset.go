@@ -2,28 +2,24 @@ package model
 
 import "time"
 
-// AssetCategory 对应数据库 asset_categories 表
-type AssetCategory struct {
-	ID          int       `json:"id"`
-	Name        string    `json:"name"`
-	Color       string    `json:"color"`
-	Description *string   `json:"description"`
-	ModeKey     string    `json:"modeKey"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+// AssetTag 对应数据库 asset_tags 表 标签实体
+type AssetTag struct {
+	ID        int       `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// DesignAsset 对应数据库 design_assets 表
+// DesignAsset 对应数据库 design_assets 表 素材实体
 type DesignAsset struct {
-	ID         int       `json:"id"`
-	CategoryID int       `json:"categoryId"`
-	Name       string    `json:"name"`
-	FilePath   string    `json:"filePath"`
-	FileName   string    `json:"fileName"`
-	FileSize   *int64    `json:"fileSize"`
-	Type       string    `json:"type"`
-	Thumbnail  *string   `json:"thumbnail"`
-	Metadata   *string   `json:"metadata"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	ID        int       `json:"id"`
+	Name      string    `json:"name"`
+	TagIDs    []int     `json:"tagIds"`
+	FileURL   string    `json:"fileURL"`
+	Size      *int64    `json:"size"`
+	Type      string    `json:"type"`
+	Thumbnail *string   `json:"thumbnail"`
+	Metadata  *string   `json:"metadata"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
