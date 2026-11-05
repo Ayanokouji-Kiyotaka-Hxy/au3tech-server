@@ -16,7 +16,11 @@ import (
 
 // UserHandler 持有所有的依赖
 type UserHandler struct {
-	store store.Store // 依赖接口
+	s store.Store // 依赖接口
+}
+
+func NewUserHandler(s store.Store) *UserHandler {
+	return &UserHandler{s: s}
 }
 
 // CreateUserRequest  创建用户请求体。
@@ -55,10 +59,8 @@ func (r CreateUserRequest) Validate() []string {
 }
 
 // Register 注册路由, 将 store 传入
-func Register(mux *http.ServeMux, s store.Store) {
-	h := &UserHandler{store: s}
-
-	mux.HandleFunc("GET /healthz", healthz)
+func (h *UserHandler) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /healthz", h.healthz)
 	mux.HandleFunc("GET /api/users/{id}", h.getUser)
 	mux.HandleFunc("POST /api/users", h.createUser)
 	mux.HandleFunc("DELETE /api/users/{id}", h.deleteUser)
@@ -66,7 +68,7 @@ func Register(mux *http.ServeMux, s store.Store) {
 	mux.HandleFunc("GET /api/users", h.listUsers)
 }
 
-func healthz(w http.ResponseWriter, r *http.Request) {
+func (h *UserHandler) healthz(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte("ok\n"))
 }
@@ -82,7 +84,7 @@ func (h *UserHandler) getUser(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	// 调用 store 的方法
-	user, err := h.store.GetByID(ctx, id)
+	user, err := h.s.GetByID(ctx, id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			response.Error(w, http.StatusNotFound, "user not found")
@@ -123,7 +125,7 @@ func (h *UserHandler) createUser(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 
-	user, err := h.store.Create(ctx, req.Name, req.Email)
+	user, err := h.s.Create(ctx, req.Name, req.Email)
 	if err != nil {
 		if errors.Is(err, store.ErrDuplicate) {
 			response.Error(w, http.StatusConflict, "email already exists")
@@ -151,7 +153,7 @@ func (h *UserHandler) deleteUser(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 
-	ok, err := h.store.Delete(ctx, id)
+	ok, err := h.s.Delete(ctx, id)
 	if err != nil {
 		slog.Error("failed to delete user", "error", err, "id", id)
 		response.Error(w, http.StatusInternalServerError, "failed to delete user: "+err.Error())
@@ -182,7 +184,7 @@ func (h *UserHandler) updateUser(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 
-	existing, err := h.store.GetByID(ctx, id)
+	existing, err := h.s.GetByID(ctx, id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			response.Error(w, http.StatusNotFound, "user not found")
@@ -210,7 +212,7 @@ func (h *UserHandler) updateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	updated, err := h.store.Update(ctx, id, name, email)
+	updated, err := h.s.Update(ctx, id, name, email)
 	if err != nil {
 		if errors.Is(err, store.ErrDuplicate) {
 			response.Error(w, http.StatusConflict, "email already exists")
@@ -243,7 +245,7 @@ func (h *UserHandler) listUsers(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 
-	users, total, err := h.store.List(ctx, page, size)
+	users, total, err := h.s.List(ctx, page, size)
 	if err != nil {
 		response.Error(w, http.StatusInternalServerError, "fail to list users")
 		return

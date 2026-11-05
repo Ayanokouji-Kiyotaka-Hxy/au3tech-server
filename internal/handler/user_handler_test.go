@@ -87,7 +87,8 @@ func (m *mockStore) List(ctx context.Context, page, size int) ([]store.User, int
 func setupTest() *http.ServeMux {
 	s := newMockStore()
 	mux := http.NewServeMux()
-	Register(mux, s)
+	handler := NewUserHandler(s)
+	handler.Register(mux)
 	return mux
 }
 

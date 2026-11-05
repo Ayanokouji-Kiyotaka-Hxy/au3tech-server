@@ -23,7 +23,7 @@ var _ AssetStore = (*MySQLStore)(nil)
 func (s *MySQLStore) CreateCategory(ctx context.Context, category *model.AssetCategory) error {
 	res, err := s.db.ExecContext(
 		ctx,
-		"INSERT INTO asset_categories (name, color, description,model_key) VALUES (?, ?, ?, ?)",
+		"INSERT INTO asset_categories (name, color, description, mode_key) VALUES (?, ?, ?, ?)",
 		category.Name,
 		category.Color,
 		category.Description,

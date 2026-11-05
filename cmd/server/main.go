@@ -13,6 +13,7 @@ import (
 
 	"goserver/internal/handler"
 	"goserver/internal/middleware"
+	"goserver/internal/service"
 	"goserver/internal/store"
 )
 
@@ -39,14 +40,20 @@ func main() {
 	}
 
 	// 初始化数据存储
-	userStore, err := store.NewMySQLStore(dsn)
+	dbStore, err := store.NewMySQLStore(dsn)
 	if err != nil {
 		slog.Error("failed to connect database", "error", err)
 		os.Exit(1)
 	}
 
 	mux := http.NewServeMux()
-	handler.Register(mux, userStore)
+
+	userHandler := handler.NewUserHandler(dbStore)
+	userHandler.Register(mux)
+
+	assetSvc := service.NewAssetService(dbStore)
+	assetHandler := handler.NewAssetHandler(assetSvc)
+	assetHandler.Register(mux)
 
 	warpped := middleware.Logging(mux)
 
