@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
+	"github.com/lmittmann/tint"
+	"github.com/mattn/go-colorable"
 
 	"goserver/internal/handler"
 	"goserver/internal/middleware"
@@ -18,12 +20,25 @@ import (
 )
 
 func main() {
+	output := colorable.NewColorable((os.Stdout))
 	// 初始化结构化日志
 	var slogHandler slog.Handler
 	if os.Getenv("ENV") == "production" {
 		slogHandler = slog.NewJSONHandler(os.Stdout, nil)
 	} else {
-		slogHandler = slog.NewTextHandler(os.Stdout, nil)
+		slogHandler = tint.NewTextHandler(output, &tint.Options{
+			TimeFormat: "15:04:05.000",  // 时间格式
+			Level:      slog.LevelDebug, // 最低打印级别，默认info
+			ReplaceAttr: func(groups []string, attr slog.Attr) slog.Attr {
+				if attr.Key == "error" {
+					return tint.Attr(9, attr)
+				}
+				if attr.Key == "status" {
+					return tint.Attr(4, attr)
+				}
+				return attr
+			},
+		})
 	}
 	logger := slog.New(slogHandler)
 	slog.SetDefault(logger) // 设为全局默认，替换掉旧的 log
