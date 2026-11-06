@@ -2,11 +2,14 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"goserver/internal/model"
 	"goserver/internal/service"
+	"goserver/internal/store"
 	"goserver/pkg/response"
 	"log/slog"
 	"net/http"
+	"strconv"
 )
 
 type MaterialHandler struct {
@@ -27,6 +30,8 @@ func (h *MaterialHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/materials/features", h.listFeatures)
 	mux.HandleFunc("GET /api/materials/categories/tree", h.getCategoryTree)
 	mux.HandleFunc("POST /api/materials", h.createMaterial)
+	mux.HandleFunc("GET /api/materials", h.listMaterials)
+	mux.HandleFunc("GET /api/materials/{id}", h.getMaterialDetail)
 }
 
 // * 获取特性列表
@@ -55,7 +60,7 @@ func (h *MaterialHandler) getCategoryTree(w http.ResponseWriter, r *http.Request
 	response.JSON(w, http.StatusOK, tree)
 }
 
-// * 创建工艺请求结构体
+// ? 创建工艺请求结构体
 type CreateSchemeRequest struct {
 	SchemeName  *string `json:"schemeName"`
 	MachineID   string  `json:"machineId"`
@@ -66,7 +71,7 @@ type CreateSchemeRequest struct {
 	ParamsJson  string  `json:"paramsJson"`
 }
 
-// * 创建材料请求结构体
+// ? 创建材料请求结构体
 type CreateMaterialRequest struct {
 	CategoryID      int                   `json:"categoryId"`
 	Name            string                `json:"name"`
@@ -117,4 +122,66 @@ func (h *MaterialHandler) createMaterial(w http.ResponseWriter, r *http.Request)
 	}
 
 	response.JSON(w, http.StatusCreated, m)
+}
+
+// ? 材料列表响应结构体
+type ListMaterialsResponse struct {
+	Data  []model.Material `json:"data"`
+	Total int              `json:"total"`
+	Page  int              `json:"page"`
+	Size  int              `json:"size"`
+}
+
+// * 获取材料列表
+func (h *MaterialHandler) listMaterials(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	categoryID, _ := strconv.Atoi(q.Get("categoryId"))
+	keyword := q.Get("keyword")
+	locale := q.Get("locale")
+	page, _ := strconv.Atoi(q.Get("page"))
+	size, _ := strconv.Atoi(q.Get("size"))
+
+	materials, total, err := h.materialSvc.ListMaterials(r.Context(), categoryID, keyword, locale, page, size)
+	if err != nil {
+		slog.Error("failed to list materials", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	if page < 1 {
+		page = 1
+	}
+	if size < 1 || size > 100 {
+		size = 10
+	}
+
+	response.JSON(w, http.StatusOK, ListMaterialsResponse{
+		Data:  materials,
+		Total: total,
+		Page:  page,
+		Size:  size,
+	})
+}
+
+// * 获取材料详情
+func (h *MaterialHandler) getMaterialDetail(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	locale := r.URL.Query().Get("locale")
+
+	m, err := h.materialSvc.GetMaterialDetail(r.Context(), id, locale)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "material not found")
+			return
+		}
+		slog.Error("failed to get material", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	response.JSON(w, http.StatusOK, m)
 }

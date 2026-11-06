@@ -35,7 +35,7 @@ func (h *AssetHandler) Register(mux *http.ServeMux) {
 
 // ! ----- 标签 handler -----
 
-// * 创建标签请求结构体
+// ? 创建标签请求结构体
 type CreateTagRequest struct {
 	Name string `json:"name"`
 }
@@ -126,7 +126,7 @@ func (h *AssetHandler) createAsset(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusCreated, a)
 }
 
-// * 获取素材列表请求结构体
+// ? 获取素材列表请求结构体
 type ListAssetsResponse struct {
 	Data  []model.DesignAsset `json:"data"`
 	Total int                 `json:"total"`
@@ -134,7 +134,7 @@ type ListAssetsResponse struct {
 	Size  int                 `json:"size"`
 }
 
-// 列出资源
+// * 列出资源
 func (h *AssetHandler) listAssets(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 

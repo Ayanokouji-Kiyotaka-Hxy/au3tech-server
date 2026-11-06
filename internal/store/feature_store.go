@@ -34,7 +34,7 @@ func (s *MySQLStore) ListFeatures(ctx context.Context, locale string) ([]model.M
 			return nil, err
 		}
 
-		// ? 回退逻辑：如果当前语言没有翻译，后续可以在 Service 层补，这里先赋初始值
+		// TODO 回退逻辑：如果当前语言没有翻译，后续可以在 Service 层补，这里先赋初始值
 		if name != nil {
 			f.Name = *name
 		}

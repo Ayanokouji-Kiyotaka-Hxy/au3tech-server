@@ -2,8 +2,10 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"goserver/internal/model"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -11,6 +13,8 @@ import (
 
 type MaterialStore interface {
 	CreateMaterial(ctx context.Context, m *model.Material) error
+	ListMaterials(ctx context.Context, categoryID int, keyword, locale string, page, size int) ([]model.Material, int, error)
+	GetMaterialDetail(ctx context.Context, id int, locale string) (*model.Material, error)
 }
 
 var _ MaterialStore = (*MySQLStore)(nil)
@@ -113,4 +117,179 @@ func (s *MySQLStore) CreateMaterial(ctx context.Context, m *model.Material) erro
 	}
 
 	return tx.Commit()
+}
+
+// * 获取材料列表
+func (s *MySQLStore) ListMaterials(ctx context.Context, categoryID int, keyword, locale string, page, size int) ([]model.Material, int, error) {
+	var whereClauses []string
+	var args []interface{}
+
+	if categoryID > 0 {
+		whereClauses = append(whereClauses, "m.category_id = ?")
+		args = append(args, categoryID)
+	}
+	if keyword != "" {
+		whereClauses = append(whereClauses, "(m.name LIKE ? OR m.search_text LIKE ?)")
+		args = append(args, "%"+keyword+"%", "%"+keyword+"%")
+	}
+
+	whereSQL := ""
+	if len(whereClauses) > 0 {
+		whereSQL = " WHERE " + strings.Join(whereClauses, " AND ")
+	}
+
+	// 查询总数
+	var total int
+	countQuery := "SELECT COUNT(*) FROM materials m" + whereSQL
+	if err := s.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	// 查询列表
+	offset := (page - 1) * size
+	listQuery := `
+		SELECT 
+			m.id, m.stable_material_id, m.category_id, m.source, m.brand, m.thickness_mm,
+			COALESCE(MAX(i.name), m.name) AS display_name,
+			GROUP_CONCAT(mf.feature_id) AS feature_ids,
+			m.created_at, m.updated_at
+		FROM materials m
+		LEFT JOIN material_i18n i ON m.id = i.material_id AND i.locale = ?
+		LEFT JOIN material_material_features mf ON m.id = mf.material_id` + whereSQL + `
+		GROUP BY m.id
+		ORDER BY m.id DESC
+		LIMIT ? OFFSET ?
+	`
+
+	// 参数顺序：先 locale，再 where 条件里的参数，最后 limit 和 offset
+	listArgs := append([]interface{}{locale}, args...)
+	listArgs = append(listArgs, size, offset)
+
+	rows, err := s.db.QueryContext(ctx, listQuery, listArgs...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	materials := make([]model.Material, 0)
+	for rows.Next() {
+		var m model.Material
+		var featIDsStr *string
+		err := rows.Scan(
+			&m.ID, &m.StableMaterialID, &m.CategoryID, &m.Source, &m.Brand, &m.ThicknessMm, &m.Name, &featIDsStr, &m.CreatedAt, &m.UpdatedAt,
+		)
+		if err != nil {
+			return nil, 0, err
+		}
+
+		// 解析逗号分隔的 feature_ids
+		if featIDsStr != nil && *featIDsStr != "" {
+			parts := strings.Split(*featIDsStr, ",")
+			for _, p := range parts {
+				id, _ := strconv.Atoi(p)
+				m.FeatureIDs = append(m.FeatureIDs, id)
+			}
+		} else {
+			m.FeatureIDs = []int{}
+		}
+
+		materials = append(materials, m)
+	}
+
+	return materials, total, rows.Err()
+}
+
+// * 获取材料详情
+func (s *MySQLStore) GetMaterialDetail(ctx context.Context, id int, locale string) (*model.Material, error) {
+	query := `
+		SELECT
+			m.id, m.stable_material_id, m.category_id, m.source, m.brand, m.thickness_mm, m.characteristics, 
+			COALESCE(i.name, m.name) AS display_name, m.created_at, m.updated_at
+		FROM materials m
+		LEFT JOIN material_i18n i ON m.id = i.material_id AND i.locale = ?
+		WHERE m.id = ?
+	`
+	var m model.Material
+	err := s.db.QueryRowContext(ctx, query, locale, id).Scan(
+		&m.ID,
+		&m.StableMaterialID,
+		&m.CategoryID,
+		&m.Source,
+		&m.Brand,
+		&m.ThicknessMm,
+		&m.Characteristics,
+		&m.Name,
+		&m.CreatedAt,
+		&m.UpdatedAt,
+	)
+	if err == sql.ErrNoRows {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	// 查询该材料的特性 ID
+	fRows, err := s.db.QueryContext(
+		ctx,
+		"SELECT feature_id FROM material_material_features WHERE material_id = ?",
+		id,
+	)
+	if err == nil {
+		defer fRows.Close()
+		m.FeatureIDs = []int{}
+		for fRows.Next() {
+			var fid int
+			fRows.Scan(&fid)
+			m.FeatureIDs = append(m.FeatureIDs, fid)
+		}
+	}
+
+	if err := fRows.Err(); err != nil {
+		return nil, err
+	}
+
+	// 查询该材料的工艺方案
+	sQuery := `
+		SELECT id, stable_scheme_id, scheme_name, machine_id, mode_id, process_type, laser_type, is_default,
+		params_json, effect_image_ref, material_test_matrix_json, created_at, updated_at 
+		FROM material_schemes WHERE material_id = ?
+	`
+
+	sRows, err := s.db.QueryContext(ctx, sQuery, id)
+	if err != nil {
+		return nil, err
+	}
+	defer sRows.Close()
+
+	m.Schemes = make([]model.MaterialScheme, 0)
+	for sRows.Next() {
+		var sc model.MaterialScheme
+		sc.MaterialID = id
+		err := sRows.Scan(
+			&sc.ID,
+			&sc.StableSchemeID,
+			&sc.SchemeName,
+			&sc.MachineID,
+			&sc.ModeID,
+			&sc.ProcessType,
+			&sc.LaserType,
+			&sc.IsDefault,
+			&sc.ParamsJSON,
+			&sc.EffectImageRef,
+			&sc.MaterialTestMatrixJSON,
+			&sc.CreatedAt,
+			&sc.UpdatedAt,
+		)
+		if err != nil {
+			return nil, err
+		}
+		m.Schemes = append(m.Schemes, sc)
+	}
+
+	if err := sRows.Err(); err != nil {
+		return nil, err
+	}
+
+	return &m, nil
 }
