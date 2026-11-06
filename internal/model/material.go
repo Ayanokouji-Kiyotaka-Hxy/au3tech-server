@@ -32,7 +32,7 @@ type MaterialFeature struct {
 // ! ----- 材料实体 materials -----
 type Material struct {
 	ID               int       `json:"id"`
-	StableMaterialID string    `json:"stableMaterialId"`
+	StableMaterialID *string   `json:"stableMaterialId"`
 	CategoryID       int       `json:"categoryId"`
 	Source           string    `json:"source"`
 	Name             string    `json:"name"`
@@ -41,13 +41,14 @@ type Material struct {
 	PurchaseURL      *string   `json:"purchaseURL"`
 	Brand            *string   `json:"brand"`
 	CoverImageRef    *string   `json:"coverImageRef"`
-	ThicknessMn      *float64  `json:"thicknessMm"`
+	ThicknessMm      *float64  `json:"thicknessMm"`
 	Characteristics  *string   `json:"characteristics"`
 	CreatedAt        time.Time `json:"createdAt"`
 	UpdatedAt        time.Time `json:"updatedAt"`
 
-	FeatureIDs []int            `json:"featureIds"`        // 多对多关联
-	Schemes    []MaterialScheme `json:"schemes,omitempty"` // 嵌套方案
+	FeatureIDs []int             `json:"featureIds"`        // 多对多关联
+	Schemes    []MaterialScheme  `json:"schemes,omitempty"` // 嵌套方案
+	I18n       map[string]string `json:"i18n"`              // key 为 locale, value 为名称
 }
 
 // ! ----- 工艺方案 material_schemes -----

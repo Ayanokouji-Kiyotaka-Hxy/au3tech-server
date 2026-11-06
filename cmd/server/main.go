@@ -72,7 +72,8 @@ func main() {
 
 	featureSvc := service.NewFeatureService(dbStore)
 	categorySvc := service.NewCategoryService(dbStore)
-	materialHandler := handler.NewMaterialHandler(featureSvc, categorySvc)
+	materialSvc := service.NewMaterialService(dbStore, dbStore)
+	materialHandler := handler.NewMaterialHandler(featureSvc, categorySvc, materialSvc)
 	materialHandler.Register(mux)
 
 	warpped := middleware.Logging(mux)

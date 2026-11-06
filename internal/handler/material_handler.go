@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"encoding/json"
+	"goserver/internal/model"
 	"goserver/internal/service"
 	"goserver/pkg/response"
 	"log/slog"
@@ -10,18 +12,21 @@ import (
 type MaterialHandler struct {
 	featureSvc  *service.FeatureService
 	categorySvc *service.CategoryService
+	materialSvc *service.MaterialService
 }
 
-func NewMaterialHandler(fSvc *service.FeatureService, cSvc *service.CategoryService) *MaterialHandler {
+func NewMaterialHandler(fSvc *service.FeatureService, cSvc *service.CategoryService, mSvc *service.MaterialService) *MaterialHandler {
 	return &MaterialHandler{
 		featureSvc:  fSvc,
 		categorySvc: cSvc,
+		materialSvc: mSvc,
 	}
 }
 
 func (h *MaterialHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/materials/features", h.listFeatures)
 	mux.HandleFunc("GET /api/materials/categories/tree", h.getCategoryTree)
+	mux.HandleFunc("POST /api/materials", h.createMaterial)
 }
 
 // * 获取特性列表
@@ -48,4 +53,68 @@ func (h *MaterialHandler) getCategoryTree(w http.ResponseWriter, r *http.Request
 	}
 
 	response.JSON(w, http.StatusOK, tree)
+}
+
+// * 创建工艺请求结构体
+type CreateSchemeRequest struct {
+	SchemeName  *string `json:"schemeName"`
+	MachineID   string  `json:"machineId"`
+	ModeID      string  `json:"modeId"`
+	ProcessType *string `json:"processType"`
+	LaserType   *string `json:"laserType"`
+	IsDefault   bool    `json:"isDefault"`
+	ParamsJson  string  `json:"paramsJson"`
+}
+
+// * 创建材料请求结构体
+type CreateMaterialRequest struct {
+	CategoryID      int                   `json:"categoryId"`
+	Name            string                `json:"name"`
+	Brand           *string               `json:"brand"`
+	ThicknessMm     *float64              `json:"thicknessMm"`
+	Characteristics *string               `json:"characteristics"`
+	I18n            map[string]string     `json:"i18n"`
+	FeatureIDs      []int                 `json:"featureIds"`
+	Schemes         []CreateSchemeRequest `json:"schemes"`
+}
+
+// * 创建材料
+func (h *MaterialHandler) createMaterial(w http.ResponseWriter, r *http.Request) {
+	var req CreateMaterialRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+
+	// DTO 转换成 Model
+	m := &model.Material{
+		CategoryID:      req.CategoryID,
+		Name:            req.Name,
+		Brand:           req.Brand,
+		ThicknessMm:     req.ThicknessMm,
+		Characteristics: req.Characteristics,
+		I18n:            req.I18n,
+		FeatureIDs:      req.FeatureIDs,
+	}
+
+	for _, sReq := range req.Schemes {
+		m.Schemes = append(m.Schemes, model.MaterialScheme{
+			SchemeName:  sReq.SchemeName,
+			MachineID:   sReq.MachineID,
+			ModeID:      sReq.ModeID,
+			ProcessType: sReq.ProcessType,
+			LaserType:   sReq.LaserType,
+			IsDefault:   sReq.IsDefault,
+			ParamsJSON:  sReq.ParamsJson,
+		})
+	}
+
+	err := h.materialSvc.CreateMaterial(r.Context(), m)
+	if err != nil {
+		slog.Error("failed to create material", "error", err)
+		response.Error(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	response.JSON(w, http.StatusCreated, m)
 }
