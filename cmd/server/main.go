@@ -13,15 +13,13 @@ import (
 	"github.com/lmittmann/tint"
 	"github.com/mattn/go-colorable"
 
-	"goserver/internal/handler"
-	"goserver/internal/middleware"
-	"goserver/internal/service"
+	"goserver/internal/router"
 	"goserver/internal/store"
 )
 
 func main() {
+	// * 1. 初始化结构化日志
 	output := colorable.NewColorable((os.Stdout))
-	// 初始化结构化日志
 	var slogHandler slog.Handler
 	if os.Getenv("ENV") == "production" {
 		slogHandler = slog.NewJSONHandler(os.Stdout, nil)
@@ -43,7 +41,7 @@ func main() {
 	logger := slog.New(slogHandler)
 	slog.SetDefault(logger) // 设为全局默认，替换掉旧的 log
 
-	// 加载 .env 文件
+	// * 2. 加载 .env 文件
 	if err := godotenv.Load(); err != nil {
 		slog.Warn("warning: no .env file found, relying on system environment variables")
 	}
@@ -54,38 +52,24 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 初始化数据存储
+	// * 3. 初始化数据存储
 	dbStore, err := store.NewMySQLStore(dsn)
 	if err != nil {
 		slog.Error("failed to connect database", "error", err)
 		os.Exit(1)
 	}
 
-	mux := http.NewServeMux()
+	// * 4. 组装路由
+	appHandler := router.NewRouter(dbStore)
 
-	userHandler := handler.NewUserHandler(dbStore)
-	userHandler.Register(mux)
-
-	assetSvc := service.NewAssetService(dbStore)
-	assetHandler := handler.NewAssetHandler(assetSvc)
-	assetHandler.Register(mux)
-
-	featureSvc := service.NewFeatureService(dbStore)
-	categorySvc := service.NewCategoryService(dbStore)
-	materialSvc := service.NewMaterialService(dbStore, dbStore)
-	materialHandler := handler.NewMaterialHandler(featureSvc, categorySvc, materialSvc)
-	materialHandler.Register(mux)
-
-	warpped := middleware.Logging(mux)
-
-	// 端口从环境变量读
+	// * 5. 配置 HTTP Server
 	addr := os.Getenv("ADDR")
 	if addr == "" {
 		addr = ":8080"
 	}
+	srv := &http.Server{Addr: addr, Handler: appHandler}
 
-	srv := &http.Server{Addr: addr, Handler: warpped}
-
+	// * 6. 关闭逻辑
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
