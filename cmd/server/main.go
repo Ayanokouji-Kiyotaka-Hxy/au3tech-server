@@ -71,7 +71,8 @@ func main() {
 	assetHandler.Register(mux)
 
 	featureSvc := service.NewFeatureService(dbStore)
-	materialHandler := handler.NewMaterialHandler(featureSvc)
+	categorySvc := service.NewCategoryService(dbStore)
+	materialHandler := handler.NewMaterialHandler(featureSvc, categorySvc)
 	materialHandler.Register(mux)
 
 	warpped := middleware.Logging(mux)
@@ -82,10 +83,7 @@ func main() {
 		addr = ":8080"
 	}
 
-	srv := &http.Server{
-		Addr:    addr,
-		Handler: warpped,
-	}
+	srv := &http.Server{Addr: addr, Handler: warpped}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
