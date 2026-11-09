@@ -16,10 +16,13 @@ type AssetStore interface {
 	CreateTag(ctx context.Context, tag *model.AssetTag) error
 	ListTags(ctx context.Context) ([]model.AssetTag, error)
 	DeleteTag(ctx context.Context, id int) (bool, error)
+	UpdateTag(ctx context.Context, tag *model.AssetTag) error
 
 	// * 素材
 	CreateAsset(ctx context.Context, asset *model.DesignAsset) error
 	ListAssets(ctx context.Context, tagIDs []int, assetType, keyword string, page, size int) ([]model.DesignAsset, int, error)
+	DeleteAsset(ctx context.Context, id int) (bool, error)
+	UpdateAsset(ctx context.Context, asset *model.DesignAsset) error
 }
 
 // 确保 MySQLStore 实现了 AssetStore
@@ -85,6 +88,32 @@ func (s *MySQLStore) DeleteTag(ctx context.Context, id int) (bool, error) {
 	return affected > 0, nil
 }
 
+// * 更新标签
+func (s *MySQLStore) UpdateTag(ctx context.Context, tag *model.AssetTag) error {
+	res, err := s.db.ExecContext(
+		ctx,
+		"UPDATE asset_tags SET name = ? WHERE id = ?",
+		tag.Name,
+		tag.ID,
+	)
+	if err != nil {
+		var mysqlErr *mysql.MySQLError
+		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
+			return ErrDuplicate
+		}
+		return err
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		// 可能是因为没变，或者不存在
+		var exists int
+		if err := s.db.QueryRowContext(ctx, "SELECT 1 FROM asset_tags WHERE id = ?", tag.ID).Scan(&exists); err != nil {
+			return ErrNotFound
+		}
+	}
+	return nil
+}
+
 // ! ----- 素材相关 -----
 
 // * 创建素材
@@ -147,7 +176,7 @@ func (s *MySQLStore) ListAssets(ctx context.Context, tagIDs []int, assetType, ke
 
 	baseQuery := " FROM design_assets a"
 	if len(tagIDs) > 0 {
-		baseQuery += " JSON design_asset_tags at ON a.id = at.asset_id"
+		baseQuery += " JOIN design_asset_tags at ON a.id = at.asset_id"
 	}
 	if len(whereClauses) > 0 {
 		baseQuery += " WHERE " + strings.Join(whereClauses, " AND ")
@@ -157,8 +186,8 @@ func (s *MySQLStore) ListAssets(ctx context.Context, tagIDs []int, assetType, ke
 	groupAndHaving := ""
 	if len(tagIDs) > 0 {
 		placeholders := make([]string, 0, len(tagIDs))
-		for i, tagID := range tagIDs {
-			placeholders[i] = "?"
+		for _, tagID := range tagIDs {
+			placeholders = append(placeholders, "?")
 			args = append(args, tagID)
 		}
 		whereOrTag := fmt.Sprintf(" AND at.tag_id IN (%s)", strings.Join(placeholders, ","))
@@ -176,7 +205,7 @@ func (s *MySQLStore) ListAssets(ctx context.Context, tagIDs []int, assetType, ke
 	}
 
 	// 查询总数
-	countQuery := "SELECT COUNT(*) FROM (SELECT a.id " + baseQuery + groupAndHaving + "? AS temp_count"
+	countQuery := "SELECT COUNT(*) FROM (SELECT a.id " + baseQuery + groupAndHaving + ") AS temp_count"
 	var total int
 	if err := s.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
 		return nil, 0, err
@@ -214,4 +243,65 @@ func (s *MySQLStore) ListAssets(ctx context.Context, tagIDs []int, assetType, ke
 	}
 
 	return assets, total, rows.Err()
+}
+
+// * 删除素材
+func (s *MySQLStore) DeleteAsset(ctx context.Context, id int) (bool, error) {
+	res, err := s.db.ExecContext(ctx, "DELETE FROM design_assets WHERE id = ?", id)
+	if err != nil {
+		return false, err
+	}
+	affected, _ := res.RowsAffected()
+	return affected > 0, nil
+}
+
+// * 更新素材
+func (s *MySQLStore) UpdateAsset(ctx context.Context, asset *model.DesignAsset) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// 更新主表
+	res, err := tx.ExecContext(
+		ctx,
+		`UPDATE design_assets SET name=?, file_url=?, size=?, type=?, thumbnail=?, metadata=? WHERE id =?`,
+		asset.Name,
+		asset.FileURL,
+		asset.Size,
+		asset.Type,
+		asset.Thumbnail,
+		asset.Metadata,
+		asset.ID,
+	)
+	if err != nil {
+		return err
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		return ErrNotFound
+	}
+
+	// 清理旧的关联表记录
+	_, err = tx.ExecContext(ctx, "DELETE FROM design_asset_tags WHERE asset_id = ?", asset.ID)
+	if err != nil {
+		return err
+	}
+
+	// 插入新的关联记录
+	if len(asset.TagIDs) > 0 {
+		valueStrings := make([]string, 0, len(asset.TagIDs))
+		valueArgs := make([]interface{}, 0, len(asset.TagIDs)*2)
+		for _, tagID := range asset.TagIDs {
+			valueStrings = append(valueStrings, "(?, ?)")
+			valueArgs = append(valueArgs, asset.ID, tagID)
+		}
+		query := fmt.Sprintf("INSERT INTO design_asset_tags (asset_id, tag_id) VALUES %s", strings.Join(valueStrings, ","))
+		if _, err := tx.ExecContext(ctx, query, valueArgs...); err != nil {
+			return err
+		}
+	}
+
+	return tx.Commit()
 }

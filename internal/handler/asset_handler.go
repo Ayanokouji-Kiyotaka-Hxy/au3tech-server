@@ -27,10 +27,13 @@ func (h *AssetHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/assets/tags", h.createTag)
 	mux.HandleFunc("GET /api/assets/tags", h.listTags)
 	mux.HandleFunc("DELETE /api/assets/tags/{id}", h.deleteTag)
+	mux.HandleFunc("PUT /api/assets/tags/{id}", h.updateTag)
 
 	// * 素材
 	mux.HandleFunc("POST /api/assets", h.createAsset)
 	mux.HandleFunc("GET /api/assets", h.listAssets)
+	mux.HandleFunc("DELETE /api/assets/{id}", h.deleteAsset)
+	mux.HandleFunc("PUT /api/assets/{id}", h.updateAsset)
 }
 
 // ! ----- 标签 handler -----
@@ -94,6 +97,32 @@ func (h *AssetHandler) deleteTag(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// * 更新标签
+func (h *AssetHandler) updateTag(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	var req CreateTagRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+
+	tag, err := h.svc.UpdateTag(r.Context(), id, req.Name)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "tag not found")
+			return
+		}
+		if errors.Is(err, store.ErrDuplicate) {
+			response.Error(w, http.StatusConflict, "tag name already exists")
+			return
+		}
+		slog.Error("failed to update tag", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	response.JSON(w, http.StatusOK, tag)
+}
+
 // ! ----- 素材 handler -----
 
 // * 创建素材
@@ -126,7 +155,7 @@ func (h *AssetHandler) createAsset(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusCreated, a)
 }
 
-// ? 获取素材列表请求结构体
+// ? 获取素材列表响应结构体
 type ListAssetsResponse struct {
 	Data  []model.DesignAsset `json:"data"`
 	Total int                 `json:"total"`
@@ -134,7 +163,7 @@ type ListAssetsResponse struct {
 	Size  int                 `json:"size"`
 }
 
-// * 列出资源
+// * 列出资源列表
 func (h *AssetHandler) listAssets(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 
@@ -181,4 +210,50 @@ func (h *AssetHandler) listAssets(w http.ResponseWriter, r *http.Request) {
 			Size:  size,
 		},
 	)
+}
+
+// * 删除素材
+func (h *AssetHandler) deleteAsset(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	err := h.svc.DeleteAsset(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "asset not found")
+			return
+		}
+		slog.Error("failed to delete asset", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// * 更新素材
+func (h *AssetHandler) updateAsset(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+
+	var req model.DesignAsset
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	req.ID = id // 以路径上的 id 为准
+
+	err := h.svc.UpdateAsset(r.Context(), &req)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "asset not found")
+			return
+		}
+		if strings.Contains(err.Error(), "tags do not exist") {
+			response.Error(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		slog.Error("failed to update asset", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+
+	// 返回更新后的对象
+	response.JSON(w, http.StatusOK, req)
 }

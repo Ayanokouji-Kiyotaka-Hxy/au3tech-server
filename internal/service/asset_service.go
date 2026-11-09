@@ -53,6 +53,19 @@ func (s *AssetService) DeleteTag(ctx context.Context, id int) error {
 	return nil
 }
 
+// * 更新标签
+func (s *AssetService) UpdateTag(ctx context.Context, id int, name string) (*model.AssetTag, error) {
+	if name == "" {
+		return nil, errors.New("tag name is required")
+	}
+	tag := &model.AssetTag{ID: id, Name: name}
+	err := s.store.UpdateTag(ctx, tag)
+	if err != nil {
+		return nil, err
+	}
+	return tag, nil
+}
+
 // ! ----- 素材相关 -----
 
 // * 创建素材
@@ -81,4 +94,33 @@ func (s *AssetService) ListAssets(ctx context.Context, tagIDs []int, assetType, 
 		size = 20
 	}
 	return s.store.ListAssets(ctx, tagIDs, assetType, keyword, page, size)
+}
+
+// * 删除素材
+func (s *AssetService) DeleteAsset(ctx context.Context, id int) error {
+	ok, err := s.store.DeleteAsset(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
+// * 更新素材
+func (s *AssetService) UpdateAsset(ctx context.Context, asset *model.DesignAsset) error {
+	if asset.Name == "" || asset.FileURL == "" {
+		return errors.New("name and fileUrl are required")
+	}
+
+	err := s.store.UpdateAsset(ctx, asset)
+	if err != nil {
+		var mysqlErr *mysql.MySQLError
+		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1452 {
+			return errors.New("one or more tags do not exist")
+		}
+		return err
+	}
+	return nil
 }
