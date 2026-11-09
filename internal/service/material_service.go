@@ -104,3 +104,38 @@ func (s *MaterialService) GetMaterialDetail(ctx context.Context, id int, locale 
 	}
 	return s.store.GetMaterialDetail(ctx, id, locale)
 }
+
+// ! ----- 工艺 -----
+
+// * 创建工艺
+func (s *MaterialService) CreateScheme(ctx context.Context, scheme *model.MaterialScheme) error {
+	if scheme.MachineID == "" || scheme.ModeID == "" {
+		return errors.New("machineId and modeId are required")
+	}
+	return s.store.CreateScheme(ctx, scheme)
+}
+
+// * 更新工艺
+func (s *MaterialService) UpdateScheme(ctx context.Context, scheme *model.MaterialScheme) error {
+	if scheme.MachineID == "" || scheme.ModeID == "" {
+		return errors.New("machineId and modeId are required")
+	}
+	return s.store.UpdateScheme(ctx, scheme)
+}
+
+// * 删除工艺
+func (s *MaterialService) DeleteScheme(ctx context.Context, id int) error {
+	ok, err := s.store.DeleteScheme(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
+// * 设置默认工艺
+func (s *MaterialService) SetDefaultScheme(ctx context.Context, id int) error {
+	return s.store.SetDefaultScheme(ctx, id)
+}

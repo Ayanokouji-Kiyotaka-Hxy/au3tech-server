@@ -64,7 +64,7 @@ type MaterialScheme struct {
 	ProcessType            *string   `json:"processType"`
 	LaserType              *string   `json:"laserType"`
 	IsDefault              bool      `json:"isDefault"`
-	ParamsJSON             string    `json:"paramsJson"`
+	ParamsList             []string  `json:"paramsList"`
 	EffectImageRef         *string   `json:"effectImageRef"`
 	MaterialTestMatrixJSON *string   `json:"materialTestMatrixJson"`
 	CreatedAt              time.Time `json:"createdAt"`

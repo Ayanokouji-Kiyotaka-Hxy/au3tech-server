@@ -43,12 +43,18 @@ func (h *MaterialHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/materials/{id}", h.deleteMaterial)
 	mux.HandleFunc("GET /api/materials", h.listMaterials)
 	mux.HandleFunc("GET /api/materials/{id}", h.getMaterialDetail)
+
+	// 工艺
+	mux.HandleFunc("POST /api/materials/{id}/schemes", h.createScheme)
+	mux.HandleFunc("PUT /api/materials/schemes/{schemeId}", h.updateScheme)
+	mux.HandleFunc("DELETE /api/materials/schemes/{schemeId}", h.deleteScheme)
+	mux.HandleFunc("PUT /api/materials/schemes/{schemeId}/default", h.setDefaultScheme)
 }
 
 // ! ----- 分类 -----
 
 // ? 保存分类请求结构体
-type SaveCategoryRequest struct {
+type CreateCategoryRequest struct {
 	ParentID  *int              `json:"parentId"`
 	Slug      string            `json:"slug"`
 	Name      string            `json:"name"`
@@ -58,7 +64,7 @@ type SaveCategoryRequest struct {
 
 // * 创建分类
 func (h *MaterialHandler) createCategory(w http.ResponseWriter, r *http.Request) {
-	var req SaveCategoryRequest
+	var req CreateCategoryRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.Error(w, http.StatusBadRequest, "invalid JSON")
 		return
@@ -88,7 +94,7 @@ func (h *MaterialHandler) createCategory(w http.ResponseWriter, r *http.Request)
 // * 更新分类
 func (h *MaterialHandler) updateCategory(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
-	var req SaveCategoryRequest
+	var req CreateCategoryRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.Error(w, http.StatusBadRequest, "invalid JSON")
 		return
@@ -167,17 +173,6 @@ func (h *MaterialHandler) listFeatures(w http.ResponseWriter, r *http.Request) {
 
 // ! ----- 材料 -----
 
-// ? 创建工艺请求结构体
-type CreateSchemeRequest struct {
-	SchemeName  *string `json:"schemeName"`
-	MachineID   string  `json:"machineId"`
-	ModeID      string  `json:"modeId"`
-	ProcessType *string `json:"processType"`
-	LaserType   *string `json:"laserType"`
-	IsDefault   bool    `json:"isDefault"`
-	ParamsJson  string  `json:"paramsJson"`
-}
-
 // ? 创建材料请求结构体
 type CreateMaterialRequest struct {
 	CategoryID      int                   `json:"categoryId"`
@@ -217,7 +212,7 @@ func (h *MaterialHandler) createMaterial(w http.ResponseWriter, r *http.Request)
 			ProcessType: sReq.ProcessType,
 			LaserType:   sReq.LaserType,
 			IsDefault:   sReq.IsDefault,
-			ParamsJSON:  sReq.ParamsJson,
+			ParamsList:  sReq.ParamsList,
 		})
 	}
 
@@ -346,4 +341,101 @@ func (h *MaterialHandler) getMaterialDetail(w http.ResponseWriter, r *http.Reque
 	}
 
 	response.JSON(w, http.StatusOK, m)
+}
+
+// ! ----- 工艺 -----
+
+// ? 创建工艺请求结构体
+type CreateSchemeRequest struct {
+	SchemeName  *string  `json:"schemeName"`
+	MachineID   string   `json:"machineId"`
+	ModeID      string   `json:"modeId"`
+	ProcessType *string  `json:"processType"`
+	LaserType   *string  `json:"laserType"`
+	IsDefault   bool     `json:"isDefault"`
+	ParamsList  []string `json:"paramsList"`
+}
+
+// * 创建工艺
+func (h *MaterialHandler) createScheme(w http.ResponseWriter, r *http.Request) {
+	mID, _ := strconv.Atoi(r.PathValue("id"))
+	var req CreateSchemeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+
+	scheme := &model.MaterialScheme{
+		MaterialID:  mID,
+		SchemeName:  req.SchemeName,
+		MachineID:   req.MachineID,
+		ModeID:      req.ModeID,
+		ProcessType: req.ProcessType,
+		LaserType:   req.LaserType,
+		IsDefault:   req.IsDefault,
+		ParamsList:  req.ParamsList,
+	}
+	err := h.materialSvc.CreateScheme(r.Context(), scheme)
+	if err != nil {
+		slog.Error("failed to create scheme", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	response.JSON(w, http.StatusCreated, scheme)
+}
+
+// * 更新工艺
+func (h *MaterialHandler) updateScheme(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("schemeId"))
+	var req CreateSchemeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+
+	scheme := &model.MaterialScheme{
+		ID:          id,
+		SchemeName:  req.SchemeName,
+		MachineID:   req.MachineID,
+		ModeID:      req.ModeID,
+		ProcessType: req.ProcessType,
+		LaserType:   req.LaserType,
+		IsDefault:   req.IsDefault,
+		ParamsList:  req.ParamsList,
+	}
+
+	err := h.materialSvc.UpdateScheme(r.Context(), scheme)
+	if err != nil {
+		slog.Error("failed to update scheme", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	response.JSON(w, http.StatusOK, scheme)
+}
+
+// * 删除工艺
+func (h *MaterialHandler) deleteScheme(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("schemeId"))
+	err := h.materialSvc.DeleteScheme(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "scheme not found")
+			return
+		}
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// * 设置默认工艺
+func (h *MaterialHandler) setDefaultScheme(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("schemeId"))
+	err := h.materialSvc.SetDefaultScheme(r.Context(), id)
+	if err != nil {
+		slog.Error("failed to set default scheme", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	w.WriteHeader(http.StatusOK)
 }

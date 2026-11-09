@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"goserver/internal/model"
 	"strconv"
@@ -12,14 +13,23 @@ import (
 )
 
 type MaterialStore interface {
+	// 材料
 	CreateMaterial(ctx context.Context, m *model.Material) error
 	UpdateMaterial(ctx context.Context, m *model.Material) error
 	DeleteMaterial(ctx context.Context, id int) (bool, error)
 	ListMaterials(ctx context.Context, categoryID int, keyword, locale string, page, size int) ([]model.Material, int, error)
 	GetMaterialDetail(ctx context.Context, id int, locale string) (*model.Material, error)
+
+	// 工艺
+	CreateScheme(ctx context.Context, s *model.MaterialScheme) error
+	UpdateScheme(ctx context.Context, s *model.MaterialScheme) error
+	DeleteScheme(ctx context.Context, id int) (bool, error)
+	SetDefaultScheme(ctx context.Context, id int) error
 }
 
 var _ MaterialStore = (*MySQLStore)(nil)
+
+// ! ----- 材料 -----
 
 // * 创建材料
 func (s *MySQLStore) CreateMaterial(ctx context.Context, m *model.Material) error {
@@ -92,9 +102,11 @@ func (s *MySQLStore) CreateMaterial(ctx context.Context, m *model.Material) erro
 			sid := uuid.NewString()
 			scheme.StableSchemeID = &sid
 		}
-		if scheme.ParamsJSON == "" {
-			scheme.ParamsJSON = "{}"
+		if scheme.ParamsList == nil {
+			scheme.ParamsList = []string{}
 		}
+
+		paramsJSON, _ := json.Marshal(scheme.ParamsList)
 
 		res, err := tx.ExecContext(
 			ctx,
@@ -108,7 +120,7 @@ func (s *MySQLStore) CreateMaterial(ctx context.Context, m *model.Material) erro
 			scheme.ProcessType,
 			scheme.LaserType,
 			scheme.IsDefault,
-			scheme.ParamsJSON,
+			string(paramsJSON),
 		)
 		if err != nil {
 			return err
@@ -342,6 +354,7 @@ func (s *MySQLStore) GetMaterialDetail(ctx context.Context, id int, locale strin
 	m.Schemes = make([]model.MaterialScheme, 0)
 	for sRows.Next() {
 		var sc model.MaterialScheme
+		var paramsStr string // 先接字符串
 		sc.MaterialID = id
 		err := sRows.Scan(
 			&sc.ID,
@@ -352,7 +365,7 @@ func (s *MySQLStore) GetMaterialDetail(ctx context.Context, id int, locale strin
 			&sc.ProcessType,
 			&sc.LaserType,
 			&sc.IsDefault,
-			&sc.ParamsJSON,
+			&paramsStr,
 			&sc.EffectImageRef,
 			&sc.MaterialTestMatrixJSON,
 			&sc.CreatedAt,
@@ -360,6 +373,14 @@ func (s *MySQLStore) GetMaterialDetail(ctx context.Context, id int, locale strin
 		)
 		if err != nil {
 			return nil, err
+		}
+		// 反序列化回 []string
+		if paramsStr != "" {
+			if err := json.Unmarshal([]byte(paramsStr), &sc.ParamsList); err != nil {
+				return nil, fmt.Errorf("unmarshal params_json failed: %w", err)
+			}
+		} else {
+			sc.ParamsList = []string{}
 		}
 		m.Schemes = append(m.Schemes, sc)
 	}
@@ -369,4 +390,114 @@ func (s *MySQLStore) GetMaterialDetail(ctx context.Context, id int, locale strin
 	}
 
 	return &m, nil
+}
+
+// ! ----- 工艺 -----
+
+// * 创建工艺
+func (s *MySQLStore) CreateScheme(ctx context.Context, scheme *model.MaterialScheme) error {
+	if scheme.StableSchemeID == nil {
+		sid := uuid.NewString()
+		scheme.StableSchemeID = &sid
+	}
+	if scheme.ParamsList == nil {
+		scheme.ParamsList = []string{}
+	}
+	paramsJSON, _ := json.Marshal(scheme.ParamsList)
+
+	res, err := s.db.ExecContext(
+		ctx,
+		`
+		INSERT INTO 
+			material_schemes (material_id, stable_scheme_id, scheme_name, machine_id,
+			mode_id, process_type, laser_type, is_default, params_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`,
+		scheme.MaterialID, scheme.StableSchemeID, scheme.SchemeName, scheme.MachineID,
+		scheme.ModeID, scheme.ProcessType, scheme.LaserType, scheme.IsDefault, string(paramsJSON),
+	)
+	if err != nil {
+		return err
+	}
+
+	id, _ := res.LastInsertId()
+	scheme.ID = int(id)
+
+	if scheme.IsDefault {
+		return s.SetDefaultScheme(ctx, scheme.ID)
+	}
+	return nil
+}
+
+// * 更新工艺
+func (s *MySQLStore) UpdateScheme(ctx context.Context, scheme *model.MaterialScheme) error {
+	paramsJSON, _ := json.Marshal(scheme.ParamsList)
+	_, err := s.db.ExecContext(
+		ctx,
+		`UPDATE material_schemes SET 
+			scheme_name = ?, machine_id = ?, mode_id = ?, process_type = ?, 
+			laser_type = ?, params_json = ? WHERE id = ?
+		`,
+		scheme.SchemeName, scheme.MachineID, scheme.ModeID, scheme.ProcessType,
+		scheme.LaserType, string(paramsJSON), scheme.ID,
+	)
+	return err
+}
+
+// * 删除工艺
+func (s *MySQLStore) DeleteScheme(ctx context.Context, id int) (bool, error) {
+	res, err := s.db.ExecContext(
+		ctx,
+		`Delete FROM material_schemes WHERE id = ?`,
+		id,
+	)
+	if err != nil {
+		return false, err
+	}
+	affected, _ := res.RowsAffected()
+	return affected > 0, nil
+}
+
+// * 设置默认方案
+func (s *MySQLStore) SetDefaultScheme(ctx context.Context, id int) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// 查询这套方案的具体组合
+	var materialID int
+	var machine, mode string
+	var processType, laserType sql.NullString
+	err = tx.QueryRowContext(
+		ctx,
+		`SELECT material_id, machine_id, mode_id, process_type, laser_type FROM material_schemes WHERE id = ?`,
+		id,
+	).Scan(&materialID, &machine, &mode, &processType, &laserType)
+
+	if err != nil {
+		return err
+	}
+
+	// 把同组的所有方案置为非默认
+	_, err = tx.ExecContext(
+		ctx,
+		`UPDATE material_schemes SET is_default = 0
+		WHERE material_id = ? AND machine_id = ? AND mode_id = ?
+		AND (process_type = ? OR (process_type IS NULL AND ? IS NULL))
+		AND (laser_type = ? OR (laser_type IS NULL AND ? IS NULL))
+		`,
+		materialID, machine, mode, processType, processType, laserType, laserType,
+	)
+	if err != nil {
+		return err
+	}
+
+	_, err = tx.ExecContext(ctx, "UPDATE material_schemes SET is_default = 1 WHERE id = ?", id)
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit()
 }
