@@ -13,6 +13,8 @@ import (
 
 type MaterialStore interface {
 	CreateMaterial(ctx context.Context, m *model.Material) error
+	UpdateMaterial(ctx context.Context, m *model.Material) error
+	DeleteMaterial(ctx context.Context, id int) (bool, error)
 	ListMaterials(ctx context.Context, categoryID int, keyword, locale string, page, size int) ([]model.Material, int, error)
 	GetMaterialDetail(ctx context.Context, id int, locale string) (*model.Material, error)
 }
@@ -117,6 +119,81 @@ func (s *MySQLStore) CreateMaterial(ctx context.Context, m *model.Material) erro
 	}
 
 	return tx.Commit()
+}
+
+// * 更新材料
+func (s *MySQLStore) UpdateMaterial(ctx context.Context, m *model.Material) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// 更新主表
+	res, err := tx.ExecContext(
+		ctx,
+		"UPDATE materials SET category_id = ?, name = ?, brand = ?, thickness_mm = ?, characteristics = ? WHERE id = ?",
+		m.CategoryID, m.Name, m.Brand, m.ThicknessMm, m.Characteristics, m.ID,
+	)
+	if err != nil {
+		return err
+	}
+	affected, _ := res.RowsAffected()
+	if affected == 0 {
+		var exists int
+		if err := tx.QueryRowContext(ctx, "SELECT 1 FROM materials WHERE id = ?", m.ID).Scan(&exists); err != nil {
+			return ErrNotFound
+		}
+	}
+
+	// 更新多语言表
+	if m.I18n != nil {
+		_, err = tx.ExecContext(ctx, "DELETE FROM material_i18n WHERE material_id = ?", m.ID)
+		if err != nil {
+			return err
+		}
+		for locale, name := range m.I18n {
+			_, err := tx.ExecContext(ctx, "INSERT INTO material_i18n (material_id, locale, name) VALUES (?, ?, ?)", m.ID, locale, name)
+			if err != nil {
+				return err
+			}
+		}
+	}
+
+	// 更新特性关联表
+	if m.FeatureIDs != nil {
+		_, err = tx.ExecContext(ctx, "DELETE FROM material_material_features WHERE material_id = ?", m.ID)
+		if err != nil {
+			return err
+		}
+		if len(m.FeatureIDs) > 0 {
+			valueStrings := make([]string, 0, len(m.FeatureIDs))
+			valueArgs := make([]interface{}, 0, len(m.FeatureIDs)*2)
+
+			for _, fID := range m.FeatureIDs {
+				valueStrings = append(valueStrings, "(?, ?)")
+				valueArgs = append(valueArgs, m.ID, fID)
+			}
+
+			query := fmt.Sprintf("INSERT INTO material_material_features (material_id, feature_id) VALUES %s", strings.Join(valueStrings, ","))
+			if _, err := tx.ExecContext(ctx, query, valueArgs...); err != nil {
+				return err
+			}
+		}
+	}
+
+	return tx.Commit()
+}
+
+// * 删除材料
+func (s *MySQLStore) DeleteMaterial(ctx context.Context, id int) (bool, error) {
+	res, err := s.db.ExecContext(ctx, "DELETE FROM materials WHERE id = ?", id)
+	if err != nil {
+		return false, err
+	}
+	affected, _ := res.RowsAffected()
+	return affected > 0, nil
+
 }
 
 // * 获取材料列表

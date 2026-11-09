@@ -2,14 +2,19 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"goserver/internal/model"
 	"goserver/internal/store"
+
+	"github.com/go-sql-driver/mysql"
 )
 
 type FeatureService struct {
 	store store.FeatureStore
 }
+
+// ! ----- 特性 -----
 
 func NewFeatureService(s store.FeatureStore) *FeatureService {
 	return &FeatureService{store: s}
@@ -30,6 +35,8 @@ func (s *FeatureService) ListFeatures(ctx context.Context, locale string) ([]mod
 	return features, nil
 }
 
+// ! ----- 材料 -----
+
 type MaterialService struct {
 	store         store.MaterialStore
 	categoryStore store.CategoryStore // 校验分类是否存在
@@ -46,6 +53,34 @@ func (s *MaterialService) CreateMaterial(ctx context.Context, m *model.Material)
 	}
 
 	return s.store.CreateMaterial(ctx, m)
+}
+
+// * 更新材料
+func (s *MaterialService) UpdateMaterial(ctx context.Context, m *model.Material) error {
+	if m.Name == "" || m.CategoryID <= 0 {
+		return fmt.Errorf("name and category_id are required")
+	}
+	err := s.store.UpdateMaterial(ctx, m)
+	if err != nil {
+		var mysqlErr *mysql.MySQLError
+		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1452 {
+			return errors.New("invalid featureId provided")
+		}
+		return err
+	}
+	return nil
+}
+
+// * 删除材料
+func (s *MaterialService) DeleteMaterial(ctx context.Context, id int) error {
+	ok, err := s.store.DeleteMaterial(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return store.ErrNotFound
+	}
+	return nil
 }
 
 // * 获取材料列表

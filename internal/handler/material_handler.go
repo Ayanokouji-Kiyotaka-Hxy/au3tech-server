@@ -39,6 +39,8 @@ func (h *MaterialHandler) Register(mux *http.ServeMux) {
 
 	// 材料
 	mux.HandleFunc("POST /api/materials", h.createMaterial)
+	mux.HandleFunc("PUT /api/materials/{id}", h.updateMaterial)
+	mux.HandleFunc("DELETE /api/materials/{id}", h.deleteMaterial)
 	mux.HandleFunc("GET /api/materials", h.listMaterials)
 	mux.HandleFunc("GET /api/materials/{id}", h.getMaterialDetail)
 }
@@ -227,6 +229,61 @@ func (h *MaterialHandler) createMaterial(w http.ResponseWriter, r *http.Request)
 	}
 
 	response.JSON(w, http.StatusCreated, m)
+}
+
+// * 更新材料
+func (h *MaterialHandler) updateMaterial(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+
+	var req CreateMaterialRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+
+	m := &model.Material{
+		ID:              id,
+		CategoryID:      req.CategoryID,
+		Name:            req.Name,
+		Brand:           req.Brand,
+		ThicknessMm:     req.ThicknessMm,
+		Characteristics: req.Characteristics,
+		I18n:            req.I18n,
+		FeatureIDs:      req.FeatureIDs,
+	}
+
+	err := h.materialSvc.UpdateMaterial(r.Context(), m)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "material not found")
+			return
+		}
+		if strings.Contains(err.Error(), "invalid featureId") {
+			response.Error(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		slog.Error("failed to update material", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internale error")
+		return
+	}
+
+	response.JSON(w, http.StatusOK, m)
+}
+
+// * 删除材料
+func (h *MaterialHandler) deleteMaterial(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	err := h.materialSvc.DeleteMaterial(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "material not found")
+			return
+		}
+		slog.Error("failed to delete material", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // ? 材料列表响应结构体
