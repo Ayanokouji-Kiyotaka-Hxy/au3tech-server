@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"goserver/internal/model"
 	"goserver/internal/store"
 )
@@ -12,6 +13,57 @@ type CategoryService struct {
 
 func NewCategoryService(s store.CategoryStore) *CategoryService {
 	return &CategoryService{store: s}
+}
+
+// * 创建分类
+func (s *CategoryService) CreateCategory(ctx context.Context, c *model.MaterialCategory) error {
+	if c.Slug == "" || c.Name == "" {
+		return errors.New("slug and name are required")
+	}
+	if c.Source == "" {
+		c.Source = "user"
+	}
+
+	return s.store.CreateCategory(ctx, c)
+}
+
+// * 更新分类
+func (s *CategoryService) UpdateCategory(ctx context.Context, c *model.MaterialCategory) error {
+	if c.Slug == "" || c.Name == "" {
+		return errors.New("slug and name are required")
+	}
+	return s.store.UpdateCategory(ctx, c)
+}
+
+// * 删除分类
+func (s *CategoryService) DeleteCategory(ctx context.Context, id int) error {
+	// 检查子类
+	hasSub, err := s.store.HasSubCategories(ctx, id)
+	if err != nil {
+		return err
+	}
+	if hasSub {
+		return errors.New("cannot delete category with subcategories")
+	}
+
+	// 检查关联材料
+	count, err := s.store.CountMaterialsByCategory(ctx, id)
+	if err != nil {
+		return err
+	}
+	if count > 0 {
+		return errors.New("cannot delete category with associated materials")
+	}
+
+	ok, err := s.store.DeleteCategory(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return store.ErrNotFound
+	}
+
+	return nil
 }
 
 // * 获取树形分类

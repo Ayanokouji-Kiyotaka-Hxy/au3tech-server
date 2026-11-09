@@ -15,6 +15,7 @@ type MaterialCategory struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 
 	Children []*MaterialCategory `json:"children,omitempty"`
+	I18n     map[string]string   `json:"i18n,omitempty"`
 }
 
 // ! ----- 材料特性 material_features -----

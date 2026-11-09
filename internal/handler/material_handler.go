@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 type MaterialHandler struct {
@@ -27,23 +28,111 @@ func NewMaterialHandler(fSvc *service.FeatureService, cSvc *service.CategoryServ
 }
 
 func (h *MaterialHandler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/materials/features", h.listFeatures)
+	// 分类
+	mux.HandleFunc("POST /api/materials/categories", h.createCategory)
+	mux.HandleFunc("PUT /api/materials/categories/{id}", h.updateCategory)
+	mux.HandleFunc("DELETE /api/materials/categories/{id}", h.deleteCategory)
 	mux.HandleFunc("GET /api/materials/categories/tree", h.getCategoryTree)
+
+	// 特性
+	mux.HandleFunc("GET /api/materials/features", h.listFeatures)
+
+	// 材料
 	mux.HandleFunc("POST /api/materials", h.createMaterial)
 	mux.HandleFunc("GET /api/materials", h.listMaterials)
 	mux.HandleFunc("GET /api/materials/{id}", h.getMaterialDetail)
 }
 
-// * 获取特性列表
-func (h *MaterialHandler) listFeatures(w http.ResponseWriter, r *http.Request) {
-	locale := r.URL.Query().Get("locale")
-	features, err := h.featureSvc.ListFeatures(r.Context(), locale)
-	if err != nil {
-		slog.Error("failed to list features", "error", err)
-		response.Error(w, http.StatusInternalServerError, "internal server error")
+// ! ----- 分类 -----
+
+// ? 保存分类请求结构体
+type SaveCategoryRequest struct {
+	ParentID  *int              `json:"parentId"`
+	Slug      string            `json:"slug"`
+	Name      string            `json:"name"`
+	SortOrder int               `json:"sortOrder"`
+	I18n      map[string]string `json:"i18n"`
+}
+
+// * 创建分类
+func (h *MaterialHandler) createCategory(w http.ResponseWriter, r *http.Request) {
+	var req SaveCategoryRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
-	response.JSON(w, http.StatusOK, features)
+
+	c := &model.MaterialCategory{
+		ParentID:  req.ParentID,
+		Slug:      req.Slug,
+		Name:      req.Name,
+		SortOrder: req.SortOrder,
+		I18n:      req.I18n,
+	}
+
+	err := h.categorySvc.CreateCategory(r.Context(), c)
+	if err != nil {
+		if errors.Is(err, store.ErrDuplicate) {
+			response.Error(w, http.StatusConflict, "slug already exists under this parent")
+			return
+		}
+		slog.Error("failed to create category", "error", err)
+		response.Error(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	response.JSON(w, http.StatusCreated, c)
+}
+
+// * 更新分类
+func (h *MaterialHandler) updateCategory(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	var req SaveCategoryRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+
+	c := &model.MaterialCategory{
+		ID:        id,
+		ParentID:  req.ParentID,
+		Slug:      req.Slug,
+		Name:      req.Name,
+		SortOrder: req.SortOrder,
+		I18n:      req.I18n,
+	}
+
+	err := h.categorySvc.UpdateCategory(r.Context(), c)
+	if err != nil {
+		if errors.Is(err, store.ErrDuplicate) {
+			response.Error(w, http.StatusConflict, "slug already exists under this parent")
+			return
+		}
+		slog.Error("failed to update category", "error", err)
+		response.Error(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	response.JSON(w, http.StatusOK, c)
+}
+
+// * 删除分类
+func (h *MaterialHandler) deleteCategory(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	err := h.categorySvc.DeleteCategory(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "category not found")
+			return
+		}
+		// 拦截业务报错
+		if strings.Contains(err.Error(), "cannot delete") {
+			response.Error(w, http.StatusConflict, err.Error())
+			return
+		}
+		slog.Error("failed to delete category", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // * 获取分类树
@@ -59,6 +148,22 @@ func (h *MaterialHandler) getCategoryTree(w http.ResponseWriter, r *http.Request
 
 	response.JSON(w, http.StatusOK, tree)
 }
+
+// ! ----- 特性 -----
+
+// * 获取特性列表
+func (h *MaterialHandler) listFeatures(w http.ResponseWriter, r *http.Request) {
+	locale := r.URL.Query().Get("locale")
+	features, err := h.featureSvc.ListFeatures(r.Context(), locale)
+	if err != nil {
+		slog.Error("failed to list features", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	response.JSON(w, http.StatusOK, features)
+}
+
+// ! ----- 材料 -----
 
 // ? 创建工艺请求结构体
 type CreateSchemeRequest struct {
