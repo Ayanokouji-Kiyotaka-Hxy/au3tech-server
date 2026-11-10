@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"goserver/internal/middleware"
 	"goserver/internal/model"
 	"goserver/internal/service"
 	"goserver/internal/store"
@@ -20,11 +21,14 @@ func NewConfigHandler(svc *service.ConfigService) *ConfigHandler {
 	return &ConfigHandler{svc: svc}
 }
 
-func (h *ConfigHandler) Register(mux *http.ServeMux) {
+func (h *ConfigHandler) RegisterPublic(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/configs/{machineId}", h.getConfig)
-	mux.HandleFunc("PUT /api/configs/{machineId}", h.upsertConfig)
-	mux.HandleFunc("DELETE /api/configs/{machineId}", h.deleteConfig)
 	mux.HandleFunc("GET /api/configs", h.listConfigs)
+}
+
+func (h *ConfigHandler) RegisterAdmin(mux *http.ServeMux) {
+	mux.HandleFunc("PUT /api/configs/{machineId}", middleware.RequireAdmin(h.upsertConfig))
+	mux.HandleFunc("DELETE /api/configs/{machineId}", middleware.RequireAdmin(h.deleteConfig))
 }
 
 // * 获取配置

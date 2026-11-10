@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"goserver/internal/middleware"
 	"goserver/internal/model"
 	"goserver/internal/service"
 	"goserver/internal/store"
@@ -22,18 +23,25 @@ func NewAssetHandler(svc *service.AssetService) *AssetHandler {
 }
 
 // 注册路由
-func (h *AssetHandler) Register(mux *http.ServeMux) {
+func (h *AssetHandler) RegisterPublic(mux *http.ServeMux) {
 	// * 标签
-	mux.HandleFunc("POST /api/assets/tags", h.createTag)
 	mux.HandleFunc("GET /api/assets/tags", h.listTags)
-	mux.HandleFunc("DELETE /api/assets/tags/{id}", h.deleteTag)
-	mux.HandleFunc("PUT /api/assets/tags/{id}", h.updateTag)
 
 	// * 素材
-	mux.HandleFunc("POST /api/assets", h.createAsset)
 	mux.HandleFunc("GET /api/assets", h.listAssets)
-	mux.HandleFunc("DELETE /api/assets/{id}", h.deleteAsset)
-	mux.HandleFunc("PUT /api/assets/{id}", h.updateAsset)
+}
+
+// 注册路由
+func (h *AssetHandler) RegisterAdmin(mux *http.ServeMux) {
+	// * 标签
+	mux.HandleFunc("POST /api/assets/tags", middleware.RequireAdmin(h.createTag))
+	mux.HandleFunc("DELETE /api/assets/tags/{id}", middleware.RequireAdmin(h.deleteTag))
+	mux.HandleFunc("PUT /api/assets/tags/{id}", middleware.RequireAdmin(h.updateTag))
+
+	// * 素材
+	mux.HandleFunc("POST /api/assets", middleware.RequireAdmin(h.createAsset))
+	mux.HandleFunc("DELETE /api/assets/{id}", middleware.RequireAdmin(h.deleteAsset))
+	mux.HandleFunc("PUT /api/assets/{id}", middleware.RequireAdmin(h.updateAsset))
 }
 
 // ! ----- 标签 handler -----

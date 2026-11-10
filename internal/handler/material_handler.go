@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"goserver/internal/middleware"
 	"goserver/internal/model"
 	"goserver/internal/service"
 	"goserver/internal/store"
@@ -27,28 +28,38 @@ func NewMaterialHandler(fSvc *service.FeatureService, cSvc *service.CategoryServ
 	}
 }
 
-func (h *MaterialHandler) Register(mux *http.ServeMux) {
+func (h *MaterialHandler) RegisterPublic(mux *http.ServeMux) {
 	// 分类
-	mux.HandleFunc("POST /api/materials/categories", h.createCategory)
-	mux.HandleFunc("PUT /api/materials/categories/{id}", h.updateCategory)
-	mux.HandleFunc("DELETE /api/materials/categories/{id}", h.deleteCategory)
 	mux.HandleFunc("GET /api/materials/categories/tree", h.getCategoryTree)
 
 	// 特性
 	mux.HandleFunc("GET /api/materials/features", h.listFeatures)
 
 	// 材料
-	mux.HandleFunc("POST /api/materials", h.createMaterial)
-	mux.HandleFunc("PUT /api/materials/{id}", h.updateMaterial)
-	mux.HandleFunc("DELETE /api/materials/{id}", h.deleteMaterial)
 	mux.HandleFunc("GET /api/materials", h.listMaterials)
 	mux.HandleFunc("GET /api/materials/{id}", h.getMaterialDetail)
 
 	// 工艺
-	mux.HandleFunc("POST /api/materials/{id}/schemes", h.createScheme)
-	mux.HandleFunc("PUT /api/materials/schemes/{schemeId}", h.updateScheme)
-	mux.HandleFunc("DELETE /api/materials/schemes/{schemeId}", h.deleteScheme)
-	mux.HandleFunc("PUT /api/materials/schemes/{schemeId}/default", h.setDefaultScheme)
+}
+
+func (h *MaterialHandler) RegisterAdmin(mux *http.ServeMux) {
+	// 分类
+	mux.HandleFunc("POST /api/materials/categories", middleware.RequireAdmin(h.createCategory))
+	mux.HandleFunc("PUT /api/materials/categories/{id}", middleware.RequireAdmin(h.updateCategory))
+	mux.HandleFunc("DELETE /api/materials/categories/{id}", middleware.RequireAdmin(h.deleteCategory))
+
+	// 特性
+
+	// 材料
+	mux.HandleFunc("POST /api/materials", middleware.RequireAdmin(h.createMaterial))
+	mux.HandleFunc("PUT /api/materials/{id}", middleware.RequireAdmin(h.updateMaterial))
+	mux.HandleFunc("DELETE /api/materials/{id}", middleware.RequireAdmin(h.deleteMaterial))
+
+	// 工艺
+	mux.HandleFunc("POST /api/materials/{id}/schemes", middleware.RequireAdmin(h.createScheme))
+	mux.HandleFunc("PUT /api/materials/schemes/{schemeId}", middleware.RequireAdmin(h.updateScheme))
+	mux.HandleFunc("DELETE /api/materials/schemes/{schemeId}", middleware.RequireAdmin(h.deleteScheme))
+	mux.HandleFunc("PUT /api/materials/schemes/{schemeId}/default", middleware.RequireAdmin(h.setDefaultScheme))
 }
 
 // ! ----- 分类 -----

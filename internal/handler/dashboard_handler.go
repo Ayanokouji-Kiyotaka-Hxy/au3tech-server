@@ -15,8 +15,11 @@ func NewDashboardHandler(svc *service.DashboardService) *DashboardHandler {
 	return &DashboardHandler{svc: svc}
 }
 
-func (h *DashboardHandler) Register(mux *http.ServeMux) {
+func (h *DashboardHandler) RegisterPublic(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/dashboard", h.getStats)
+}
+
+func (h *DashboardHandler) RegisterAdmin(mux *http.ServeMux) {
 }
 
 func (h *DashboardHandler) getStats(w http.ResponseWriter, r *http.Request) {

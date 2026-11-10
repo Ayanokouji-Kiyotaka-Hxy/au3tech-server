@@ -2,6 +2,7 @@ package handler
 
 import (
 	"fmt"
+	"goserver/internal/middleware"
 	"goserver/pkg/response"
 	"io"
 	"log/slog"
@@ -19,8 +20,11 @@ func NewUploadHandler() *UploadHandler {
 	return &UploadHandler{}
 }
 
-func (h *UploadHandler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/admin/upload", h.uploadFile)
+func (h *UploadHandler) RegisterPublic(mux *http.ServeMux) {
+}
+
+func (h *UploadHandler) RegisterAdmin(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/admin/upload", middleware.RequireAdmin(h.uploadFile))
 }
 
 func (h *UploadHandler) uploadFile(w http.ResponseWriter, r *http.Request) {
