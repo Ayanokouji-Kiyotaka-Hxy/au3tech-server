@@ -31,6 +31,11 @@ func NewRouter(dbStore *store.MySQLStore) http.Handler {
 	materialHandler := handler.NewMaterialHandler(featureSvc, categorySvc, materialSvc)
 	materialHandler.Register(mux)
 
+	// * 组装 COnfig 模块
+	configSvc := service.NewConfigService(dbStore)
+	configHandler := handler.NewConfigHandler(configSvc)
+	configHandler.Register(mux)
+
 	// * 组装 Upload 模块
 	uploadHandler := handler.NewUploadHandler()
 	uploadHandler.Register(mux)
