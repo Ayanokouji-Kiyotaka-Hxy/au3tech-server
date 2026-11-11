@@ -6,8 +6,8 @@ import "time"
 type AssetTag struct {
 	ID        int       `json:"id"`
 	Name      string    `json:"name"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // DesignAsset 对应数据库 design_assets 表 素材实体
@@ -20,6 +20,6 @@ type DesignAsset struct {
 	Type      string    `json:"type"`
 	Thumbnail *string   `json:"thumbnail"`
 	Metadata  *string   `json:"metadata"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
