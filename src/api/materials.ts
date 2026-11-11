@@ -1,0 +1,74 @@
+import { http } from '@/utils/request';
+import type {
+  CategoryTreeQuery,
+  FeatureQuery,
+  Material,
+  MaterialCategory,
+  MaterialCategoryPayload,
+  MaterialFeature,
+  MaterialPayload,
+  MaterialQuery,
+  MaterialScheme,
+  MaterialSchemePayload,
+  PageResult,
+} from '@/types';
+
+// ---------- 分类 ----------
+export function getCategoryTree(params?: CategoryTreeQuery) {
+  return http.get<MaterialCategory[]>('/materials/categories/tree', params);
+}
+
+export function createCategory(data: MaterialCategoryPayload) {
+  return http.post<MaterialCategory>('/materials/categories', data);
+}
+
+export function updateCategory(id: number, data: MaterialCategoryPayload) {
+  return http.put<MaterialCategory>(`/materials/categories/${id}`, data);
+}
+
+export function deleteCategory(id: number) {
+  return http.delete<void>(`/materials/categories/${id}`);
+}
+
+// ---------- 特性（只读，CRUD 属 B7 可裁剪） ----------
+export function listFeatures(params?: FeatureQuery) {
+  return http.get<MaterialFeature[]>('/materials/features', params);
+}
+
+// ---------- 材料 ----------
+export function listMaterials(params?: MaterialQuery) {
+  return http.get<PageResult<Material>>('/materials', params);
+}
+
+export function getMaterial(id: number, params?: { locale?: string }) {
+  return http.get<Material>(`/materials/${id}`, params);
+}
+
+export function createMaterial(data: MaterialPayload) {
+  return http.post<Material>('/materials', data);
+}
+
+export function updateMaterial(id: number, data: MaterialPayload) {
+  return http.put<Material>(`/materials/${id}`, data);
+}
+
+export function deleteMaterial(id: number) {
+  return http.delete<void>(`/materials/${id}`);
+}
+
+// ---------- 工艺方案 ----------
+export function createScheme(materialId: number, data: MaterialSchemePayload) {
+  return http.post<MaterialScheme>(`/materials/${materialId}/schemes`, data);
+}
+
+export function updateScheme(schemeId: number, data: MaterialSchemePayload) {
+  return http.put<MaterialScheme>(`/materials/schemes/${schemeId}`, data);
+}
+
+export function deleteScheme(schemeId: number) {
+  return http.delete<void>(`/materials/schemes/${schemeId}`);
+}
+
+export function setDefaultScheme(schemeId: number) {
+  return http.put<void>(`/materials/schemes/${schemeId}/default`);
+}

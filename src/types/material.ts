@@ -1,0 +1,103 @@
+import type { PageQuery } from './common';
+
+/** 多语言字符串映射，键为 locale（zh/en…） */
+export type I18nMap = Record<string, string>;
+
+/** 材料分类 */
+export interface MaterialCategory {
+  id: number;
+  parentId: number | null;
+  slug: string;
+  name: string;
+  sortOrder: number;
+  i18n?: I18nMap;
+  children?: MaterialCategory[];
+}
+
+/** 分类创建/更新请求 */
+export interface MaterialCategoryPayload {
+  parentId: number | null;
+  slug: string;
+  name: string;
+  sortOrder: number;
+  i18n?: I18nMap;
+}
+
+/** 材料特性：GET /api/materials/features */
+export interface MaterialFeature {
+  id: number;
+  slug: string;
+  iconRef: string;
+  detailUrl: string;
+  sortOrder: number;
+  name: string;
+  description: string;
+}
+
+/** 工艺方案（paramsList 为参数列表，结构由后端定义） */
+export interface MaterialScheme {
+  id: number;
+  materialId: number;
+  schemeName: string;
+  machineId: string;
+  modeId: string;
+  processType: string;
+  laserType: string;
+  isDefault: boolean;
+  paramsList: Record<string, unknown>[] | null;
+}
+
+/** 方案创建/更新请求 */
+export interface MaterialSchemePayload {
+  schemeName: string;
+  machineId: string;
+  modeId: string;
+  processType: string;
+  laserType: string;
+  isDefault: boolean;
+  paramsList?: Record<string, unknown>[] | null;
+}
+
+/** 材料实体（注意：材料字段为 camelCase createdAt/updatedAt） */
+export interface Material {
+  id: number;
+  categoryId: number;
+  name: string;
+  brand: string;
+  thicknessMm: number;
+  characteristics: string;
+  i18n: I18nMap | null;
+  featureIds: number[];
+  schemes: MaterialScheme[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 材料创建/更新请求 */
+export interface MaterialPayload {
+  categoryId: number;
+  name: string;
+  brand: string;
+  thicknessMm: number;
+  characteristics: string;
+  i18n?: I18nMap | null;
+  featureIds?: number[];
+  schemes?: MaterialSchemePayload[];
+}
+
+/** 材料列表查询 */
+export interface MaterialQuery extends PageQuery {
+  categoryId?: number;
+  keyword?: string;
+  locale?: string;
+}
+
+/** 分类树查询 */
+export interface CategoryTreeQuery {
+  locale?: string;
+}
+
+/** 特性列表查询（无分页） */
+export interface FeatureQuery {
+  locale?: string;
+}

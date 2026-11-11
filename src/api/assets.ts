@@ -1,0 +1,43 @@
+import { http } from '@/utils/request';
+import type {
+  AssetQuery,
+  AssetTag,
+  AssetTagPayload,
+  DesignAsset,
+  DesignAssetPayload,
+  PageResult,
+} from '@/types';
+
+// ---------- 素材 ----------
+export function listAssets(params?: AssetQuery) {
+  return http.get<PageResult<DesignAsset>>('/assets', params);
+}
+
+export function createAsset(data: DesignAssetPayload) {
+  return http.post<DesignAsset>('/assets', data);
+}
+
+export function updateAsset(id: number, data: DesignAssetPayload) {
+  return http.put<DesignAsset>(`/assets/${id}`, data);
+}
+
+export function deleteAsset(id: number) {
+  return http.delete<void>(`/assets/${id}`);
+}
+
+// ---------- 标签 ----------
+export function listTags() {
+  return http.get<AssetTag[]>('/assets/tags');
+}
+
+export function createTag(data: AssetTagPayload) {
+  return http.post<AssetTag>('/assets/tags', data);
+}
+
+export function updateTag(id: number, data: AssetTagPayload) {
+  return http.put<AssetTag>(`/assets/tags/${id}`, data);
+}
+
+export function deleteTag(id: number) {
+  return http.delete<void>(`/assets/tags/${id}`);
+}
