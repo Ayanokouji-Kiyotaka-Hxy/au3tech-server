@@ -1,10 +1,10 @@
 import { createApp } from 'vue'
 
-import App from './App.vue'
-import router from './router'
+import App from '@/App.vue'
+import router from '@/router'
+import { pinia } from '@/stores/index.js'
 import ElementPlus from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
-import { pinia } from './stores/index.js'
 
 const app = createApp(App)
 
