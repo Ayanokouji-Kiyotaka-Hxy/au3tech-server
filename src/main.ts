@@ -1,15 +1,18 @@
-import { createApp } from 'vue'
+import { createApp } from 'vue';
 
-import App from '@/App.vue'
-import router from '@/router'
-import { pinia } from '@/stores/index.js'
-import ElementPlus from 'element-plus'
-import zhCn from 'element-plus/es/locale/lang/zh-cn'
+import App from '@/App.vue';
+import router from '@/router';
+import { pinia } from '@/stores/index.js';
+import ElementPlus from 'element-plus';
+import zhCn from 'element-plus/es/locale/lang/zh-cn';
 
-const app = createApp(App)
+import '@/styles/reset.less';
+import 'element-plus/dist/index.css';
 
-app.use(pinia)
-app.use(router)
-app.use(ElementPlus, { locale: zhCn })
+const app = createApp(App);
 
-app.mount('#app')
+app.use(pinia);
+app.use(router);
+app.use(ElementPlus, { locale: zhCn });
+
+app.mount('#app');

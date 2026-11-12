@@ -6,6 +6,7 @@ import type {
   LoginResult,
   RegisterParams,
 } from '@/types';
+import type { AxiosRequestConfig } from 'axios';
 
 /** 登录换 token */
 export function login(data: LoginParams) {
@@ -18,8 +19,8 @@ export function register(data: RegisterParams) {
 }
 
 /** 当前用户信息（B1 新增） */
-export function getCurrentUser() {
-  return http.get<CurrentUser>('/auth/me');
+export function getCurrentUser(config?: AxiosRequestConfig) {
+  return http.get<CurrentUser>('/auth/me', undefined, config);
 }
 
 /** 修改自己密码（可裁剪） */
