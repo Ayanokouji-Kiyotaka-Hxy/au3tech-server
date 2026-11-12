@@ -2,8 +2,10 @@ package handler
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 
+	"goserver/internal/middleware"
 	"goserver/internal/model"
 	"goserver/internal/service"
 	"goserver/pkg/response"
@@ -18,13 +20,10 @@ func NewUserHandler(svc *service.UserService) *UserHandler {
 	return &UserHandler{svc: svc}
 }
 
-func (h *UserHandler) RegisterPublic(mux *http.ServeMux) {
-}
-
-// Register 注册路由, 将 store 传入
-func (h *UserHandler) RegisterAdmin(mux *http.ServeMux) {
+func (h *UserHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/register", h.register)
 	mux.HandleFunc("POST /api/auth/login", h.login)
+	mux.HandleFunc("GET /api/auth/me", middleware.RequireAuth(h.getMe))
 }
 
 func (h *UserHandler) register(w http.ResponseWriter, r *http.Request) {
@@ -53,4 +52,20 @@ func (h *UserHandler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, http.StatusOK, map[string]string{"token": token})
+}
+
+func (h *UserHandler) getMe(w http.ResponseWriter, r *http.Request) {
+	userId, ok := r.Context().Value(middleware.UserIDKey).(int)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "invalid session")
+		return
+	}
+
+	user, err := h.svc.GetUserByID(r.Context(), userId)
+	if err != nil {
+		slog.Error("failed to get user profile", "error", err, "userId", userId)
+		response.Error(w, http.StatusInternalServerError, "internale error")
+		return
+	}
+	response.JSON(w, http.StatusOK, user)
 }

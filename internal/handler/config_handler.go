@@ -21,12 +21,9 @@ func NewConfigHandler(svc *service.ConfigService) *ConfigHandler {
 	return &ConfigHandler{svc: svc}
 }
 
-func (h *ConfigHandler) RegisterPublic(mux *http.ServeMux) {
+func (h *ConfigHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/configs/{machineId}", h.getConfig)
 	mux.HandleFunc("GET /api/configs", h.listConfigs)
-}
-
-func (h *ConfigHandler) RegisterAdmin(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/configs/{machineId}", middleware.RequireAdmin(h.upsertConfig))
 	mux.HandleFunc("DELETE /api/configs/{machineId}", middleware.RequireAdmin(h.deleteConfig))
 }

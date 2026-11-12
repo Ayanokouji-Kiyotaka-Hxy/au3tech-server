@@ -20,10 +20,7 @@ func NewUploadHandler() *UploadHandler {
 	return &UploadHandler{}
 }
 
-func (h *UploadHandler) RegisterPublic(mux *http.ServeMux) {
-}
-
-func (h *UploadHandler) RegisterAdmin(mux *http.ServeMux) {
+func (h *UploadHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/admin/upload", middleware.RequireAdmin(h.uploadFile))
 }
 

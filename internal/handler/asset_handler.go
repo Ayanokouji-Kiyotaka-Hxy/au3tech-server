@@ -23,22 +23,15 @@ func NewAssetHandler(svc *service.AssetService) *AssetHandler {
 }
 
 // 注册路由
-func (h *AssetHandler) RegisterPublic(mux *http.ServeMux) {
+func (h *AssetHandler) Register(mux *http.ServeMux) {
 	// * 标签
 	mux.HandleFunc("GET /api/assets/tags", h.listTags)
-
-	// * 素材
-	mux.HandleFunc("GET /api/assets", h.listAssets)
-}
-
-// 注册路由
-func (h *AssetHandler) RegisterAdmin(mux *http.ServeMux) {
-	// * 标签
 	mux.HandleFunc("POST /api/assets/tags", middleware.RequireAdmin(h.createTag))
 	mux.HandleFunc("DELETE /api/assets/tags/{id}", middleware.RequireAdmin(h.deleteTag))
 	mux.HandleFunc("PUT /api/assets/tags/{id}", middleware.RequireAdmin(h.updateTag))
 
 	// * 素材
+	mux.HandleFunc("GET /api/assets", h.listAssets)
 	mux.HandleFunc("POST /api/assets", middleware.RequireAdmin(h.createAsset))
 	mux.HandleFunc("DELETE /api/assets/{id}", middleware.RequireAdmin(h.deleteAsset))
 	mux.HandleFunc("PUT /api/assets/{id}", middleware.RequireAdmin(h.updateAsset))

@@ -8,41 +8,18 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 	_ "github.com/go-sql-driver/mysql"
+	"gorm.io/gorm"
 )
-
-type MySQLStore struct {
-	db *sql.DB
-}
-
-var ErrNotFound = errors.New("record not found")
-var ErrDuplicate = errors.New("record already exists")
 
 // UserStore 定义数据存储的接口
 type UserStore interface {
 	CreateUser(ctx context.Context, u *model.User) error
+	GetUserByID(ctx context.Context, id int) (*model.User, error)
 	GetUserByEmail(ctx context.Context, email string) (*model.User, error)
 }
 
 // 确保 MySQLStore 实现了 Store 接口
 var _ UserStore = (*MySQLStore)(nil)
-
-func NewMySQLStore(dsn string) (*MySQLStore, error) {
-	db, err := sql.Open("mysql", dsn)
-	if err != nil {
-		return nil, err
-	}
-
-	// 连接池基础设置
-	db.SetMaxOpenConns(10)
-	db.SetMaxIdleConns(5)
-
-	// sql.Open 不会立即建立连接，ping 验证连接是否真实可用
-	if err := db.Ping(); err != nil {
-		return nil, err
-	}
-
-	return &MySQLStore{db: db}, nil
-}
 
 // * 创建用户
 func (s *MySQLStore) CreateUser(ctx context.Context, u *model.User) error {
@@ -64,6 +41,19 @@ func (s *MySQLStore) CreateUser(ctx context.Context, u *model.User) error {
 	u.ID = int(id)
 
 	return nil
+}
+
+// * ID 查找用户
+func (s *MySQLStore) GetUserByID(ctx context.Context, id int) (*model.User, error) {
+	var u model.User
+	err := s.gormDB.WithContext(ctx).First(&u, id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &u, nil
 }
 
 // * Email查找用户

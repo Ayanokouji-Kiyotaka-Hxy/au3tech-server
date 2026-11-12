@@ -62,3 +62,7 @@ func (s *UserService) Login(ctx context.Context, req *model.LoginRequest) (strin
 
 	return token.SignedString([]byte(secret))
 }
+
+func (s *UserService) GetUserByID(ctx context.Context, id int) (*model.User, error) {
+	return s.store.GetUserByID(ctx, id)
+}

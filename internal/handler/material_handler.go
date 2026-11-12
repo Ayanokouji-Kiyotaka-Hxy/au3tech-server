@@ -28,32 +28,22 @@ func NewMaterialHandler(fSvc *service.FeatureService, cSvc *service.CategoryServ
 	}
 }
 
-func (h *MaterialHandler) RegisterPublic(mux *http.ServeMux) {
+func (h *MaterialHandler) Register(mux *http.ServeMux) {
 	// 分类
+	mux.HandleFunc("POST /api/materials/categories", middleware.RequireAdmin(h.createCategory))
+	mux.HandleFunc("PUT /api/materials/categories/{id}", middleware.RequireAdmin(h.updateCategory))
+	mux.HandleFunc("DELETE /api/materials/categories/{id}", middleware.RequireAdmin(h.deleteCategory))
 	mux.HandleFunc("GET /api/materials/categories/tree", h.getCategoryTree)
 
 	// 特性
 	mux.HandleFunc("GET /api/materials/features", h.listFeatures)
 
 	// 材料
-	mux.HandleFunc("GET /api/materials", h.listMaterials)
-	mux.HandleFunc("GET /api/materials/{id}", h.getMaterialDetail)
-
-	// 工艺
-}
-
-func (h *MaterialHandler) RegisterAdmin(mux *http.ServeMux) {
-	// 分类
-	mux.HandleFunc("POST /api/materials/categories", middleware.RequireAdmin(h.createCategory))
-	mux.HandleFunc("PUT /api/materials/categories/{id}", middleware.RequireAdmin(h.updateCategory))
-	mux.HandleFunc("DELETE /api/materials/categories/{id}", middleware.RequireAdmin(h.deleteCategory))
-
-	// 特性
-
-	// 材料
 	mux.HandleFunc("POST /api/materials", middleware.RequireAdmin(h.createMaterial))
 	mux.HandleFunc("PUT /api/materials/{id}", middleware.RequireAdmin(h.updateMaterial))
 	mux.HandleFunc("DELETE /api/materials/{id}", middleware.RequireAdmin(h.deleteMaterial))
+	mux.HandleFunc("GET /api/materials", h.listMaterials)
+	mux.HandleFunc("GET /api/materials/{id}", h.getMaterialDetail)
 
 	// 工艺
 	mux.HandleFunc("POST /api/materials/{id}/schemes", middleware.RequireAdmin(h.createScheme))
