@@ -2,7 +2,7 @@
 import { useRouter } from 'vue-router';
 import { ElMessageBox } from 'element-plus';
 import { ArrowDown, Expand, Fold, SwitchButton, User } from '@element-plus/icons-vue';
-import { useAppStore } from '@/stores/app';
+import { useAppStore, type ThemeMode } from '@/stores';
 import { useAuthStore } from '@/stores/auth';
 import Breadcrumb from './Breadcrumb.vue';
 
@@ -10,7 +10,7 @@ const router = useRouter();
 const appStore = useAppStore();
 const authStore = useAuthStore();
 
-async function onLogout() {
+const onLogout = async () => {
   try {
     await ElMessageBox.confirm('确认退出登录？', '提示', {
       confirmButtonText: '退出',
@@ -22,18 +22,22 @@ async function onLogout() {
   }
   authStore.logout();
   router.replace('/login');
-}
+};
 
-function onCommand(cmd: string) {
+const onCommand = (cmd: string) => {
   if (cmd === 'logout') onLogout();
   else if (cmd === 'profile') router.push('/profile');
-}
+};
+
+const onThemeCommand = (mode: ThemeMode) => {
+  appStore.setTheme(mode);
+};
 </script>
 
 <template>
   <div class="navbar">
     <div class="navbar-left">
-      <el-icon class="collapse-btn" @click="appStore.toggleSidebar">
+      <el-icon class="icon-btn" @click="appStore.toggleSidebar">
         <Expand v-if="appStore.sidebarCollapsed" />
         <Fold v-else />
       </el-icon>
@@ -44,6 +48,38 @@ function onCommand(cmd: string) {
       <el-tag size="small" type="success" effect="plain">
         {{ authStore.user?.role ?? 'admin' }}
       </el-tag>
+
+      <!-- 主体下拉框 -->
+      <el-dropdown trigger="click" @command="onThemeCommand">
+        <el-icon class="icon-btn">
+          <Sunny v-if="appStore.resolvedTheme === 'light'" />
+          <Moon v-else />
+        </el-icon>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item
+              command="light"
+              :class="{ 'is-theme-active': appStore.themeMode === 'light' }"
+            >
+              <el-icon><Sunny /></el-icon>&nbsp;日间
+            </el-dropdown-item>
+            <el-dropdown-item
+              command="dark"
+              :class="{ 'is-theme-active': appStore.themeMode === 'dark' }"
+            >
+              <el-icon><Moon /></el-icon>&nbsp;夜间
+            </el-dropdown-item>
+            <el-dropdown-item
+              command="auto"
+              :class="{ 'is-theme-active': appStore.themeMode === 'auto' }"
+            >
+              <el-icon><Monitor /></el-icon>&nbsp;跟随系统
+            </el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+
+      <!-- 头像下拉框 -->
       <el-dropdown trigger="click" @command="onCommand">
         <span class="user-trigger">
           <el-avatar :size="28" class="avatar">
@@ -75,52 +111,58 @@ function onCommand(cmd: string) {
   .navbar-left {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: @spacing-sm;
 
-    .collapse-btn {
+    .icon-btn {
       font-size: 20px;
       cursor: pointer;
-      color: #4b5563;
+      color: var(--color-text-regular);
       transition: color 0.2s;
-    }
-    &:hover {
-      color: #2563eb;
+
+      &:hover {
+        color: var(--color-primary);
+      }
     }
   }
 
   .navbar-right {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: @spacing-md;
+
+    .user-trigger {
+      display: flex;
+      align-items: center;
+      gap: @spacing-sm;
+      cursor: pointer;
+      padding: @spacing-xs @spacing-sm;
+      border-radius: @border-radius-small;
+      user-select: none;
+
+      &:hover {
+        background: var(--color-bg-hover);
+      }
+
+      .avatar {
+        background: var(--color-primary);
+        color: #fff;
+        font-size: @font-size-sm;
+      }
+
+      .user-name {
+        font-size: @font-size-base;
+        color: var(--color-text-primary);
+        max-width: 120px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+    }
   }
 }
 
-.user-trigger {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 4px;
-  user-select: none;
-
-  &:hover {
-    background: #f3f4f6;
-  }
-
-  .avatar {
-    background: #2563eb;
-    color: #fff;
-    font-size: 13px;
-  }
-
-  .user-name {
-    font-size: 14px;
-    color: #1f2937;
-    max-width: 120px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+:deep(.is-theme-active) {
+  color: var(--color-primary) !important;
+  font-weight: 600;
 }
 </style>

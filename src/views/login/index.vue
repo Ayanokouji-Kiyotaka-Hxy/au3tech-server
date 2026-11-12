@@ -1,50 +1,3 @@
-<template>
-  <div class="login-page">
-    <div class="login-card">
-      <div class="brand">
-        <h1>goserver Admin</h1>
-        <p>后台管理系统</p>
-      </div>
-
-      <el-form
-        ref="formRef"
-        :model="form"
-        :rules="rules"
-        size="large"
-        label-position="top"
-        @submit.prevent="onSubmit"
-      >
-        <el-form-item label="邮箱" prop="email">
-          <el-input
-            v-model="form.email"
-            placeholder="请输入邮箱"
-            prefix-icon="Message"
-            autocomplete="username"
-            clearable
-          />
-        </el-form-item>
-        <el-form-item label="密码" prop="password">
-          <el-input
-            v-model="form.password"
-            type="password"
-            placeholder="请输入密码"
-            prefix-icon="Lock"
-            autocomplete="current-password"
-            show-password
-          />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="primary" class="submit-btn" :loading="loading" native-type="submit">
-            登 录
-          </el-button>
-        </el-form-item>
-      </el-form>
-
-      <el-alert title="仅限管理员账号登录" type="info" :closable="false" show-icon class="tip" />
-    </div>
-  </div>
-</template>
-
 <script setup lang="ts">
 import { reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -96,35 +49,86 @@ async function onSubmit() {
 }
 </script>
 
+<template>
+  <div class="login-page">
+    <div class="login-card">
+      <div class="brand">
+        <h1>Au3tech</h1>
+        <p>后台管理系统</p>
+      </div>
+
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        size="large"
+        label-position="top"
+        @submit.prevent="onSubmit"
+      >
+        <el-form-item label="邮箱" prop="email">
+          <el-input
+            v-model="form.email"
+            placeholder="请输入邮箱"
+            prefix-icon="Message"
+            autocomplete="username"
+            clearable
+          />
+        </el-form-item>
+        <el-form-item label="密码" prop="password">
+          <el-input
+            v-model="form.password"
+            type="password"
+            placeholder="请输入密码"
+            prefix-icon="Lock"
+            autocomplete="current-password"
+            show-password
+          />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" class="submit-btn" :loading="loading" native-type="submit">
+            登 录
+          </el-button>
+        </el-form-item>
+      </el-form>
+
+      <el-alert title="仅限管理员账号登录" type="info" :closable="false" show-icon class="tip" />
+    </div>
+  </div>
+</template>
+
 <style scoped lang="less">
 .login-page {
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #1f2937 0%, #374151 50%, #4b5563 100%);
+  background: var(--login-gradient);
+  transition: background 0.3s;
 
   .login-card {
     width: 400px;
-    padding: 40px 36px 28px;
-    background: #fff;
-    border-radius: 12px;
-    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+    padding: @spacing-xl 36px 28px;
+    background: var(--color-bg-container);
+    border-radius: @border-radius-base;
+    box-shadow: var(--shadow-lg);
+    transition:
+      background-color 0.3s,
+      box-shadow 0.3s;
 
     .brand {
       text-align: center;
       margin-bottom: 28px;
 
-      & h1 {
+      h1 {
         margin: 0;
-        font-size: 22px;
-        color: #1f2937;
+        font-size: @font-size-xxl;
+        color: var(--color-text-primary);
       }
 
-      & p {
+      p {
         margin: 6px 0 0;
-        font-size: 13px;
-        color: #6b7280;
+        font-size: @font-size-sm;
+        color: var(--color-text-secondary);
       }
     }
 
@@ -133,7 +137,7 @@ async function onSubmit() {
     }
 
     .tip {
-      margin-top: 8px;
+      margin-top: @spacing-sm;
     }
   }
 }

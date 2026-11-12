@@ -1,12 +1,27 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import { useAppStore } from '@/stores';
+import Sidebar from './components/Sidebar.vue';
+import Navbar from './components/Navbar.vue';
+
+const appStore = useAppStore();
+const sidebarWidth = computed(() =>
+  appStore.sidebarCollapsed ? 'var(--sidebar-w-collapsed)' : 'var(--sidebar-w)',
+);
+</script>
+
 <template>
   <el-container class="layout">
+    <!-- 侧边栏 -->
     <el-aside :width="sidebarWidth" class="layout-aside">
       <Sidebar />
     </el-aside>
     <el-container>
+      <!-- 顶栏 -->
       <el-header height="56px" class="layout-header">
         <Navbar />
       </el-header>
+      <!-- 内容区 -->
       <el-main class="layout-main">
         <router-view v-slot="{ Component, route }">
           <transition name="fade-transform" mode="out-in">
@@ -18,34 +33,34 @@
   </el-container>
 </template>
 
-<script setup lang="ts">
-import { computed } from 'vue';
-import { useAppStore } from '@/stores/app';
-import Sidebar from './components/Sidebar.vue';
-import Navbar from './components/Navbar.vue';
-
-const appStore = useAppStore();
-const sidebarWidth = computed(() => (appStore.sidebarCollapsed ? '64px' : '220px'));
-</script>
-
 <style scoped lang="less">
 .layout {
   height: 100vh;
 
   .layout-aside {
-    background: #001529;
-    transition: width 0.28s ease;
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--sidebar-border);
+    transition:
+      width 0.28s ease,
+      background-color 0.3s,
+      border-color 0.3s;
     overflow: hidden;
   }
+
   .layout-header {
-    background: #fff;
-    border-bottom: 1px solid #e5e7eb;
-    padding: 0 16px;
+    background: var(--navbar-bg);
+    border-bottom: 1px solid var(--navbar-border);
+    padding: 0 @spacing-md;
+    transition:
+      background-color 0.3s,
+      border-color 0.3s;
   }
+
   .layout-main {
-    background: #f5f7fa;
-    padding: 16px;
+    background: var(--color-bg-page);
+    padding: @spacing-md;
     overflow-y: auto;
+    transition: background-color 0.3s;
   }
 }
 

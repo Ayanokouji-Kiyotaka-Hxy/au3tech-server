@@ -2,12 +2,12 @@ import { createApp } from 'vue';
 
 import App from '@/App.vue';
 import router from '@/router';
-import { pinia } from '@/stores/index.js';
+import { pinia, useAppStore } from '@/stores/index.js';
 import ElementPlus from 'element-plus';
 import zhCn from 'element-plus/es/locale/lang/zh-cn';
 import * as ElementPlusIconsVue from '@element-plus/icons-vue';
 
-import '@/styles/reset.less';
+import '@/styles/index.less';
 import 'element-plus/dist/index.css';
 
 const app = createApp(App);
@@ -20,5 +20,7 @@ for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
 app.use(pinia);
 app.use(router);
 app.use(ElementPlus, { locale: zhCn });
+
+useAppStore(pinia).initTheme();
 
 app.mount('#app');

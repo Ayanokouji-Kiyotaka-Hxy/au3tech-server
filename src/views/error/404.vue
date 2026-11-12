@@ -9,15 +9,17 @@
 </template>
 
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
-const router = useRouter()
+import { useRouter } from 'vue-router';
+const router = useRouter();
 </script>
 
-<style scoped>
+<style scoped lang="less">
 .not-found {
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
+  background: var(--color-bg-page);
+  transition: background-color 0.3s;
 }
 </style>

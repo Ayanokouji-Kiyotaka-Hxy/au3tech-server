@@ -6,3 +6,4 @@ pinia.use(piniaPluginPersistedstate);
 
 export { pinia };
 export * from './auth';
+export * from './app';

@@ -33,7 +33,7 @@ const authStore = useAuthStore();
   </div>
 </template>
 
-<style scoped>
+<style scoped lang="less">
 .dashboard {
   max-width: 960px;
 }
