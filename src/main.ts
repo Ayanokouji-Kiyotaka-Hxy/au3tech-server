@@ -9,6 +9,7 @@ import * as ElementPlusIconsVue from '@element-plus/icons-vue';
 
 import '@/styles/index.less';
 import 'element-plus/dist/index.css';
+import { setupDirectives } from '@/directives';
 
 const app = createApp(App);
 
@@ -20,6 +21,8 @@ for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
 app.use(pinia);
 app.use(router);
 app.use(ElementPlus, { locale: zhCn });
+
+setupDirectives(app);
 
 useAppStore(pinia).initTheme();
 

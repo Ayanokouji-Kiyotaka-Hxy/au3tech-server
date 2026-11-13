@@ -13,6 +13,8 @@ export const usePermissionStore = defineStore('permission', () => {
   const menus = ref<RouteRecordRaw[]>([]);
   /** 当前用户持有的权限集合 */
   const permissions = ref<string[]>([]);
+  /** 当前角色 */
+  const currentRole = ref<Role | null>(null);
   /** 是否已生成过 */
   const loaded = ref(false);
 
@@ -41,12 +43,15 @@ export const usePermissionStore = defineStore('permission', () => {
   /** 生成可访问路由和菜单 */
   const generateRoutes = async (role: Role) => {
     if (loaded.value) return;
+    currentRole.value = role;
+
     const routes = filterRoutesByRole(asyncRoutes, role);
     accessibleRoutes.value = routes;
 
     const layout = routes.find((r) => r.path === '/');
     menus.value = (layout?.children || []).filter((c) => !c.meta?.hidden);
 
+    // 管理员设置通配符
     permissions.value = role === 'admin' ? [WILDCARD] : [];
     loaded.value = true;
   };
@@ -54,13 +59,16 @@ export const usePermissionStore = defineStore('permission', () => {
   /** 是否拥有某权限点 */
   const hasPermission = (permission: string): boolean => {
     if (permissions.value.includes(WILDCARD)) return true;
-    return permissions.value.includes(permission);
+    if (permissions.value.includes(permission)) return true;
+    if (currentRole.value && permission === currentRole.value) return true;
+    return false;
   };
 
   const reset = () => {
     accessibleRoutes.value = [];
     menus.value = [];
     permissions.value = [];
+    currentRole.value = null;
     loaded.value = false;
   };
 
@@ -68,6 +76,7 @@ export const usePermissionStore = defineStore('permission', () => {
     accessibleRoutes,
     menus,
     permissions,
+    currentRole,
     loaded,
     generateRoutes,
     hasPermission,
