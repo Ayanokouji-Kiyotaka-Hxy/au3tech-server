@@ -1,21 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import type { RouteRecordRaw } from 'vue-router';
-import { useAppStore } from '@/stores';
+import { useRoute } from 'vue-router';
+import { useAppStore, usePermissionStore } from '@/stores';
 import SidebarItem from './SidebarItem.vue';
 
 const route = useRoute();
-const router = useRouter();
 const appStore = useAppStore();
-
-// 从运行时路由表读取 Layout 的 children
-const menuRoutes = computed<RouteRecordRaw[]>(() => {
-  const layout = router.options.routes.find((r) => r.path === '/');
-  return (layout?.children || []).filter((r) => !r.meta?.hidden);
-});
+const permission = usePermissionStore();
 
 // 选中菜单
+const menuRoutes = computed(() => permission.menus);
 const activeMenu = computed(() => route.path);
 </script>
 

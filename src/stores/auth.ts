@@ -3,6 +3,7 @@ import type { CurrentUser, LoginParams } from '@/types';
 import { decodeJwt, isTokenExpired } from '@/utils/jwt';
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
+import { usePermissionStore } from './permission';
 
 export const useAuthStore = defineStore(
   'auth',
@@ -27,6 +28,7 @@ export const useAuthStore = defineStore(
     const clearAuth = () => {
       token.value = '';
       user.value = null;
+      usePermissionStore().reset();
     };
 
     const fetchUser = async () => {
