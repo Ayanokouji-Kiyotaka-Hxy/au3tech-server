@@ -29,14 +29,6 @@ const authStore = useAuthStore();
         :closable="false"
         description="侧边菜单、折叠、面包屑、头部用户下拉均正常工作。T4-1 将替换为真实统计卡片。"
       />
-
-      <el-divider content-position="left">T2-4 指令验收</el-divider>
-      <el-space wrap>
-        <el-button type="primary" v-permission="['admin']">角色 admin 可见</el-button>
-        <el-button type="danger" v-permission="['nonexistent:perm']">应被隐藏</el-button>
-        <el-button type="warning" v-permission.disable="['nonexistent:perm']"> 应被禁用 </el-button>
-        <el-button v-permission="[]">空数组→始终显示</el-button>
-      </el-space>
     </el-card>
   </div>
 </template>

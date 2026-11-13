@@ -47,6 +47,8 @@ service.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 // 401 统一跳登录
 let redirecting = false;
 const redirectToLogin = () => {
+  // 已在登录页，不再跳转
+  if (window.location.pathname === '/login') return;
   if (redirecting) return;
   redirecting = true;
 
@@ -75,19 +77,24 @@ service.interceptors.response.use(
     const isLoginApi = (error.config?.url || '').includes('/auth/login');
 
     if (status === 401 && !isLoginApi) {
-      if (!silent) ElMessage.error(error.response?.data?.error || STATUS_TEXT[401]);
+      // 并发401
+      if (redirecting) return Promise.reject(error);
+      if (!silent)
+        ElMessage.error({
+          message: STATUS_TEXT[401],
+          grouping: true,
+        });
 
       redirectToLogin();
       return Promise.reject(error);
     }
 
     if (!silent) {
-      let message = error.response?.data?.error;
-      if (!message) {
-        if (error.code === 'ECONNABORTED') message = '请求超时，请稍后重试';
-        else if (!error.response) message = '网络异常，请检查网络或服务是否可以用';
-        else message = STATUS_TEXT[status ?? 0] || `请求失败 ${status}`;
-      }
+      let message;
+      if (isLoginApi && status === 401) message = '账号或者密码错误';
+      else if (error.code === 'ECONNABORTED') message = '请求超时，请稍后重试';
+      else if (!error.response) message = '网络异常，请检查网络或服务是否可以用';
+      else message = STATUS_TEXT[status ?? 0] || `请求失败 ${status}`;
       ElMessage.error(message);
     }
     return Promise.reject(error);

@@ -38,11 +38,16 @@ async function onSubmit() {
   try {
     await authStore.login({ email: form.email, password: form.password });
     ElMessage.success('登录成功');
-    const redirect = (route.query.redirect as string) || '/dashboard';
-    console.log(redirect);
+    // 防开放重定向
+    const raw = (route.query.redirect as string) || '/dashboard';
+    const redirect =
+      raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/login')
+        ? raw
+        : '/dashboard';
 
     // 防重定向到登录页自身
-    router.replace(redirect.startsWith('/login') ? '/dashboard' : redirect);
+    router.replace(redirect);
+  } catch {
   } finally {
     loading.value = false;
   }
