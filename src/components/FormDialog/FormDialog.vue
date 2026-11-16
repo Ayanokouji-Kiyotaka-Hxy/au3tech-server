@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import type { FormDialogMode, FormDialogSubmitHandler, FormField } from './types';
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
+import { dictOptions } from '@/constants/dict';
 
 interface Props {
   /** 受控显示，可选；不传也可通过 ref.open() 打开 */
@@ -95,6 +96,10 @@ const clone = <V,>(val: V | undefined): V | undefined => {
   } catch {
     return JSON.parse(JSON.stringify(val)) as V;
   }
+};
+
+const resolveSelectOptions = (field: FormField) => {
+  return field.dictType ? dictOptions(field.dictType) : field.options || [];
 };
 
 // ! ----- 打开/关闭 -----
@@ -209,7 +214,7 @@ defineExpose({ open, close, submit, reset, formRef });
               style="width: 100%"
             >
               <el-option
-                v-for="opt in field.options || []"
+                v-for="opt in resolveSelectOptions(field)"
                 :key="String(opt.value)"
                 :label="opt.label"
                 :value="opt.value"

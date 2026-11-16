@@ -8,6 +8,7 @@ import type { ProTableColumn, ProTableRequest, SearchField } from './types';
 import type { PageResult } from '@/types';
 import { Refresh, Search } from '@element-plus/icons-vue';
 import type { TableInstance } from 'element-plus';
+import { dictOptions } from '@/constants/dict';
 
 defineOptions({ inheritAttrs: false });
 
@@ -164,6 +165,11 @@ const colKey = (col: ProTableColumn<T>, i: number) => {
   return col.prop || col.type || col.label || `col-${i}`;
 };
 
+// ! ----- 工具 -----
+const resolveSelectOptions = (f: SearchField) => {
+  return f.dictType ? dictOptions(f.dictType) : f.options || [];
+};
+
 // ! ----- 生命周期 -----
 onMounted(() => {
   initSearchForm();
@@ -198,7 +204,7 @@ onMounted(() => {
           :style="{ width: typeof f.width === 'number' ? `${f.width}px` : f.width || '200px' }"
         >
           <el-option
-            v-for="opt in f.options"
+            v-for="opt in resolveSelectOptions(f)"
             :key="opt.value"
             :label="opt.label"
             :value="opt.value"

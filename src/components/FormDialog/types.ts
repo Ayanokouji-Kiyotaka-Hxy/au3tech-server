@@ -32,6 +32,8 @@ export interface FormField {
   placeholder?: string;
   /** select/radio/checkbox 选项 */
   options?: FormFieldOption[];
+  /** 字典类型；type='select' 时存在则优先使用字典 */
+  dictType?: string;
   /** 校验规则 */
   rules?: FormItemRule[];
   /** 栅格宽度 1-24，默认 24（整行） */

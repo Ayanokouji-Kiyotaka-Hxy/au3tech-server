@@ -46,6 +46,8 @@ export interface SearchField {
   placeholder?: string;
   /** select 选项 */
   options?: SearchOption[];
+  /** 字典类型；存在时优先于 options */
+  dictType?: string;
   /** 默认值 */
   defaultValue?: unknown;
   /** 控件宽度 */
