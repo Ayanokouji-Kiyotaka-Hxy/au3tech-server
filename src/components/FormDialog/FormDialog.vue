@@ -1,8 +1,9 @@
 <script setup lang="ts" generic="T extends Record<string, any> = any">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, provide, ref, useTemplateRef, watch } from 'vue';
 import type { FormDialogMode, FormDialogSubmitHandler, FormField } from './types';
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
 import { dictOptions } from '@/constants/dict';
+import { FormDialogUploadContextKey } from './context';
 
 interface Props {
   /** 受控显示，可选；不传也可通过 ref.open() 打开 */
@@ -63,6 +64,16 @@ const mode = ref<FormDialogMode>('create');
 const submitting = ref(false);
 const original = ref<T | undefined>(undefined);
 const model = ref<Record<string, unknown>>({});
+
+const uploadFlushers = new Set<() => Promise<void>>();
+provide(FormDialogUploadContextKey, {
+  registerFlusher(fn) {
+    uploadFlushers.add(fn);
+  },
+  unregisterFlusher(fn) {
+    uploadFlushers.delete(fn);
+  },
+});
 
 watch(
   () => props.modelValue,
@@ -152,6 +163,13 @@ const reset = () => {
 
 // ! ----- 提交 -----
 //#region
+const flushUploads = async () => {
+  const flushers = [...uploadFlushers];
+  if (flushers.length === 0) return;
+  // 任一失败则中断提交；错误由 request.ts 统一弹窗
+  await Promise.all(flushers.map((fn) => fn()));
+};
+
 const submit = async () => {
   if (!formRef.value) return;
   const valid = await formRef.value.validate().catch(() => false);
@@ -160,6 +178,8 @@ const submit = async () => {
   submitting.value = true;
 
   try {
+    await flushUploads();
+
     const result = await props.submitHandler(model.value as T, {
       mode: mode.value,
       original: original.value,

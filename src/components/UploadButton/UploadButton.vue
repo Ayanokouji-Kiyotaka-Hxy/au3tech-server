@@ -2,10 +2,11 @@
 import { uploadFile } from '@/api/upload';
 import { Delete, Plus } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, inject, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import { FormDialogUploadContextKey } from '../FormDialog/context';
 
 interface Props {
-  /** 已上传的 url（相对路径 /uploads/xxx.png） */
+  /** 已上传的 url 或 deferred 模式下的本地 blob url */
   modelValue?: string;
   /** 允许的扩展名（不带点），默认与后端一致 */
   accept?: string[];
@@ -18,6 +19,12 @@ interface Props {
   placeholder?: string;
   /** 是否显示类型/大小提示 */
   showTip?: boolean;
+  /** 上传模式
+   * - auto（默认）：在 FormDialog 内自动 deferred，独立使用时 immediate
+   * - immediate：选文件后立即上传（原行为）
+   * - deferred：选文件仅本地预览，FormDialog 提交时才真正上传；取消则不会在服务端留文件
+   */
+  mode?: 'auto' | 'immediate' | 'deferred';
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -28,6 +35,7 @@ const props = withDefaults(defineProps<Props>(), {
   size: 100,
   placeholder: '点击上传',
   showTip: true,
+  mode: 'auto',
 });
 
 const emit = defineEmits<{
@@ -37,12 +45,25 @@ const emit = defineEmits<{
   error: [err: unknown];
 }>();
 
+// ! ----- 上传上下文 -----
+const uploadCtx = inject(FormDialogUploadContextKey, null);
+const isDeferred = computed(() => {
+  if (props.mode === 'immediate') return false;
+  if (props.mode === 'deferred') return true;
+  return !!uploadCtx;
+});
+
 // ! ----- ref -----
 const fileInputRef = useTemplateRef<HTMLInputElement>('fileInputRef');
 const uploading = ref(false);
+const pendingFile = ref<File | null>(null);
+const blobUrl = ref('');
 
 // ! ----- 计算 -----
-const previewUrl = computed(() => props.modelValue || '');
+const previewUrl = computed(() => {
+  if (isDeferred.value && blobUrl.value) return blobUrl.value;
+  return props.modelValue || '';
+});
 const previewList = computed(() => (previewUrl.value ? [previewUrl.value] : []));
 const acceptAttr = computed(() => props.accept.map((e) => `.${e}`).join(','));
 const acceptTip = computed(() => props.accept.map((e) => e.toUpperCase()).join(' / '));
@@ -54,6 +75,14 @@ const boxStyle = computed(() => {
   const s = typeof props.size === 'number' ? `${props.size}px` : props.size;
   return { width: s, height: s };
 });
+
+// ! ----- blob 生命周期 -----
+const revokeBlob = () => {
+  if (blobUrl.value) {
+    URL.revokeObjectURL(blobUrl.value);
+    blobUrl.value = '';
+  }
+};
 
 // ! ----- 交互 -----
 const triggerSelect = () => {
@@ -79,13 +108,22 @@ const validDate = (file: File): string | null => {
 const handleFile = async (file: File) => {
   const err = validDate(file);
   if (err) return ElMessage.warning(err);
+
+  if (isDeferred.value) {
+    // 仅本地预览，占位 modelValue 为 blob url（保证 required 校验通过）
+    revokeBlob();
+    pendingFile.value = file;
+    blobUrl.value = URL.createObjectURL(file);
+    emit('update:modelValue', blobUrl.value);
+    emit('change', blobUrl.value);
+    return;
+  }
+
   uploading.value = true;
   try {
     const res = await uploadFile(file);
-    if (!res?.url) {
-      ElMessage.error('上传成功但未返回地址');
-      return;
-    }
+    if (!res?.url) return ElMessage.error('上传成功但未返回地址');
+
     emit('update:modelValue', res.url);
     emit('change', res.url);
     emit('success', res.url);
@@ -98,13 +136,59 @@ const handleFile = async (file: File) => {
   }
 };
 
+/**
+ * flush：由 FormDialog 在提交前调用。
+ * deferred 模式下把 pendingFile 真正上传，modelValue 换成真实 url。
+ * 上传失败会抛出，FormDialog 中断提交。
+ */
+async function flush() {
+  if (!isDeferred.value) return;
+  const file = pendingFile.value;
+  if (!file) return;
+
+  uploading.value = true;
+  try {
+    const res = await uploadFile(file);
+    if (!res?.url) throw new Error('upload-no-url');
+    pendingFile.value = null;
+    revokeBlob();
+    emit('update:modelValue', res.url);
+    emit('change', res.url);
+    emit('success', res.url);
+  } finally {
+    uploading.value = false;
+  }
+}
+
+// ! ----- 注册到 FormDialog -----
+if (uploadCtx && isDeferred.value) {
+  uploadCtx.registerFlusher(flush);
+  onBeforeUnmount(() => {
+    uploadCtx.unregisterFlusher(flush);
+    revokeBlob();
+  });
+} else {
+  onBeforeUnmount(revokeBlob);
+}
+
+// 外部清空（如父组件重置表单）时，同步清空 pending 与 blob
+watch(
+  () => props.modelValue,
+  (v) => {
+    if (!v && blobUrl.value) {
+      pendingFile.value = null;
+      revokeBlob();
+    }
+  },
+);
+
 const onClear = () => {
   if (props.disabled || uploading.value) return;
   emit('update:modelValue', '');
   emit('change', '');
 };
 
-defineExpose({ clear: onClear, triggerSelect });
+defineExpose({ clear: onClear, triggerSelect, flush });
 </script>
 
 <template>
@@ -158,6 +242,9 @@ defineExpose({ clear: onClear, triggerSelect });
           <el-button circle size="small" type="danger" :icon="Delete" @click.stop="onClear" />
         </el-tooltip>
       </div>
+
+      <!-- deferred 且未提交：显示“待上传”提示，帮助用户理解 -->
+      <div v-if="isDeferred && pendingFile" class="upload-button__pending">待提交上传</div>
 
       <div v-if="uploading" class="upload-button__loading">
         <el-icon class="is-loading"><Loading /></el-icon>
@@ -262,6 +349,19 @@ defineExpose({ clear: onClear, triggerSelect });
 
     &:hover .upload-button__mask {
       opacity: 1;
+    }
+
+    .upload-button__pending {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: color-mix(in srgb, var(--color-warning) 85%, transparent);
+      color: #fff;
+      font-size: 10px;
+      line-height: 18px;
+      text-align: center;
+      pointer-events: none;
     }
 
     .upload-button__loading {

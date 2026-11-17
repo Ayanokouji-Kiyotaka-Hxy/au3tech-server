@@ -39,6 +39,11 @@ html[data-theme='dark'] {
   --el-box-shadow-light: var(--shadow-sm);
   --el-box-shadow: var(--shadow-md);
   --el-box-shadow-dark: var(--shadow-lg);
+
+  --el-scrollbar-bg-color: var(--color-text-placeholder);
+  --el-scrollbar-hover-bg-color: var(--color-text-regular);
+  --el-scrollbar-opacity: 0.4;
+  --el-scrollbar-hover-opacity: 0.7;
 }
 
 // el-menu 折叠后弹出的 popup 挂载到 body，需要全局覆盖
@@ -62,4 +67,10 @@ html[data-theme='dark'] {
   transition:
     background-color 0.3s,
     border-color 0.3s;
+}
+
+// el-scrollbar 内部滚动条圆角与粗细，与全局一致
+.el-scrollbar__bar.is-vertical > div,
+.el-scrollbar__bar.is-horizontal > div {
+  border-radius: 4px;
 }

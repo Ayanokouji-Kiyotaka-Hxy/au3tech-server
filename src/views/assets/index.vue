@@ -57,7 +57,7 @@ const columns: ProTableColumn<DesignAsset>[] = [
     minWidth: 200,
     slot: 'tags',
   },
-  { prop: 'created_at', label: '创建时间', width: 180, formatter: (r) => formatTime(r.createdAt) },
+  { prop: 'createdAt', label: '创建时间', width: 180, formatter: (r) => formatTime(r.createdAt) },
   { label: '操作', width: 150, fixed: 'right', align: 'center', slot: 'actions' },
 ];
 
@@ -118,14 +118,6 @@ const assetFields = computed<FormField[]>(() => [
     type: 'slot',
     slot: 'field-tagIds',
     defaultValue: [],
-  },
-  {
-    prop: 'size',
-    label: '大小(字节)',
-    type: 'number',
-    min: 0,
-    placeholder: '可选',
-    span: 12,
   },
 ]);
 
