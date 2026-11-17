@@ -161,88 +161,83 @@ func (s *MySQLStore) CreateAsset(ctx context.Context, asset *model.DesignAsset) 
 
 // * 获取素材列表
 func (s *MySQLStore) ListAssets(ctx context.Context, tagIDs []int, assetType, keyword string, page, size int) ([]model.DesignAsset, int, error) {
-	// 构建基础 WHERE 条件
-	var whereClauses []string
-	var args []interface{}
+	db := s.gormDB.WithContext(ctx).Model(&model.DesignAsset{})
 
+	// 构建基础过滤条件
 	if assetType != "" {
-		whereClauses = append(whereClauses, "a.type = ?")
-		args = append(args, assetType)
+		db = db.Where("type = ?", assetType)
 	}
 	if keyword != "" {
-		whereClauses = append(whereClauses, "a.name LIKE ?")
-		args = append(args, "%"+keyword+"%")
+		db = db.Where("name LIKE ?", "%"+keyword+"%")
 	}
 
-	baseQuery := " FROM design_assets a"
+	// 处理多标签交集查询
 	if len(tagIDs) > 0 {
-		baseQuery += " JOIN design_asset_tags at ON a.id = at.asset_id"
-	}
-	if len(whereClauses) > 0 {
-		baseQuery += " WHERE " + strings.Join(whereClauses, " AND ")
-	}
+		// 子查询：找出包含这些标签且数量匹配的 asset_id
+		subQuery := s.gormDB.
+			Table("design_asset_tags").
+			Select("asset_id").
+			Where("tag_id IN ?", tagIDs).
+			Group("asset_id").
+			Having("COUNT(DISTINCT tag_id) = ?", len(tagIDs))
 
-	// 处理标签多选
-	groupAndHaving := ""
-	if len(tagIDs) > 0 {
-		placeholders := make([]string, 0, len(tagIDs))
-		for _, tagID := range tagIDs {
-			placeholders = append(placeholders, "?")
-			args = append(args, tagID)
-		}
-		whereOrTag := fmt.Sprintf(" AND at.tag_id IN (%s)", strings.Join(placeholders, ","))
-		if len(whereClauses) == 0 {
-			whereOrTag = " WHERE at.tag_id IN (" + strings.Join(placeholders, ",") + ")"
-		}
-
-		if len(whereClauses) > 0 {
-			baseQuery += whereOrTag
-		} else {
-			baseQuery += whereOrTag
-		}
-
-		groupAndHaving = fmt.Sprintf(" GROUP BY a.id HAVING COUNT(DISTINCT at.tag_id) = %d", len(tagIDs))
+		// 主查询使用子查询结果
+		db = db.Where("id IN (?)", subQuery)
 	}
 
 	// 查询总数
-	countQuery := "SELECT COUNT(*) FROM (SELECT a.id " + baseQuery + groupAndHaving + ") AS temp_count"
-	var total int
-	if err := s.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+	var total int64
+	if err := db.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
-	// 查询数据
+	// 查询当前页数据
+	var assets []model.DesignAsset
 	offset := (page - 1) * size
-	listQuery := "SELECT a.id, a.name, a.file_url, a.size, a.type, a.thumbnail, a.metadata, a.created_at, a.updated_at " + baseQuery + groupAndHaving + " ORDER BY a.id DESC LIMIT ? OFFSET ?"
-	listArgs := append(args, size, offset)
+	if err := db.Order("id DESC").Limit(size).Offset(offset).Find(&assets).Error; err != nil {
+		return nil, 0, err
+	}
 
-	rows, err := s.db.QueryContext(ctx, listQuery, listArgs...)
+	// 没有数据返回空切片
+	if len(assets) == 0 {
+		return []model.DesignAsset{}, int(total), nil
+	}
+
+	// 批量查询当前页素材的 TagIDs
+	var assetIDs []int
+	for _, a := range assets {
+		assetIDs = append(assetIDs, a.ID)
+	}
+
+	type AssetTagRelation struct {
+		AssetID int `gorm:"column:asset_id"`
+		TagID   int `gorm:"column:tag_id"`
+	}
+	var relations []AssetTagRelation
+	err := s.gormDB.WithContext(ctx).
+		Table("design_asset_tags").
+		Select("asset_id", "tag_id").
+		Where("asset_id IN ?", assetIDs).
+		Scan(&relations).Error
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
 
-	assets := make([]model.DesignAsset, 0)
-	for rows.Next() {
-		var a model.DesignAsset
-		if err := rows.Scan(
-			&a.ID,
-			&a.Name,
-			&a.FileURL,
-			&a.Size,
-			&a.Type,
-			&a.Thumbnail,
-			&a.Metadata,
-			&a.CreatedAt,
-			&a.UpdatedAt,
-		); err != nil {
-			return nil, 0, err
-		}
-
-		assets = append(assets, a)
+	// 在内存中把标签 ID 塞回对应的素材
+	tagMap := make(map[int][]int)
+	for _, rel := range relations {
+		tagMap[rel.AssetID] = append(tagMap[rel.AssetID], rel.TagID)
 	}
 
-	return assets, total, rows.Err()
+	for i := range assets {
+		if ids, ok := tagMap[assets[i].ID]; ok {
+			assets[i].TagIDs = ids
+		} else {
+			assets[i].TagIDs = []int{}
+		}
+	}
+
+	return assets, int(total), nil
 }
 
 // * 删除素材

@@ -14,7 +14,6 @@ type AssetTag struct {
 type DesignAsset struct {
 	ID        int       `json:"id"`
 	Name      string    `json:"name"`
-	TagIDs    []int     `json:"tagIds"`
 	FileURL   string    `json:"fileURL"`
 	Size      *int64    `json:"size"`
 	Type      string    `json:"type"`
@@ -22,4 +21,6 @@ type DesignAsset struct {
 	Metadata  *string   `json:"metadata"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
+
+	TagIDs []int `json:"tagIds" gorm:"-"`
 }
