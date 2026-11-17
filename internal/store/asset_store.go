@@ -3,11 +3,13 @@ package store
 import (
 	"context"
 	"errors"
-	"fmt"
 	"goserver/internal/model"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/go-sql-driver/mysql"
+	"gorm.io/gorm"
 )
 
 // AssetStore 定义素材库的数据访问接口
@@ -118,45 +120,30 @@ func (s *MySQLStore) UpdateTag(ctx context.Context, tag *model.AssetTag) error {
 
 // * 创建素材
 func (s *MySQLStore) CreateAsset(ctx context.Context, asset *model.DesignAsset) error {
-	// 开启事务
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
+	fillFileSize(asset)
 
-	res, err := tx.ExecContext(
-		ctx,
-		`INSERT INTO design_assets (name, file_url, size, type, thumbnail, metadata) VALUES (?, ?, ?, ?, ?, ?)`,
-		asset.Name,
-		asset.FileURL,
-		asset.Size,
-		asset.Type,
-		asset.Thumbnail,
-		asset.Metadata,
-	)
-	if err != nil {
-		return err
-	}
-	assetID, _ := res.LastInsertId()
-	asset.ID = int(assetID)
-
-	if len(asset.TagIDs) > 0 {
-		valueStrings := make([]string, 0, len(asset.TagIDs))
-		valueArgs := make([]interface{}, 0, len(asset.TagIDs)*2)
-		for _, tagID := range asset.TagIDs {
-			valueStrings = append(valueStrings, "(?, ?)")
-			valueArgs = append(valueArgs, asset.ID, tagID)
+	// 使用 GORM 开启闭包事务
+	return s.gormDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(asset).Error; err != nil {
+			return nil
 		}
 
-		query := fmt.Sprintf("INSERT INTO design_asset_tags (asset_id, tag_id) VALUES %s", strings.Join(valueStrings, ","))
-		_, err = tx.ExecContext(ctx, query, valueArgs...)
-		if err != nil {
-			return err
-		}
-	}
+		if len(asset.TagIDs) > 0 {
+			var relations []map[string]interface{}
+			for _, tagID := range asset.TagIDs {
+				relations = append(relations, map[string]interface{}{
+					"asset_id": asset.ID,
+					"tag_id":   tagID,
+				})
+			}
 
-	return tx.Commit()
+			if err := tx.Table("design_asset_tags").Create(&relations).Error; err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
 }
 
 // * 获取素材列表
@@ -252,51 +239,69 @@ func (s *MySQLStore) DeleteAsset(ctx context.Context, id int) (bool, error) {
 
 // * 更新素材
 func (s *MySQLStore) UpdateAsset(ctx context.Context, asset *model.DesignAsset) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
+	fillFileSize(asset)
 
-	// 更新主表
-	res, err := tx.ExecContext(
-		ctx,
-		`UPDATE design_assets SET name=?, file_url=?, size=?, type=?, thumbnail=?, metadata=? WHERE id =?`,
-		asset.Name,
-		asset.FileURL,
-		asset.Size,
-		asset.Type,
-		asset.Thumbnail,
-		asset.Metadata,
-		asset.ID,
-	)
-	if err != nil {
-		return err
-	}
-	affected, _ := res.RowsAffected()
-	if affected == 0 {
-		return ErrNotFound
-	}
-
-	// 清理旧的关联表记录
-	_, err = tx.ExecContext(ctx, "DELETE FROM design_asset_tags WHERE asset_id = ?", asset.ID)
-	if err != nil {
-		return err
-	}
-
-	// 插入新的关联记录
-	if len(asset.TagIDs) > 0 {
-		valueStrings := make([]string, 0, len(asset.TagIDs))
-		valueArgs := make([]interface{}, 0, len(asset.TagIDs)*2)
-		for _, tagID := range asset.TagIDs {
-			valueStrings = append(valueStrings, "(?, ?)")
-			valueArgs = append(valueArgs, asset.ID, tagID)
+	return s.gormDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 更新主表
+		// 为了避免误覆盖 created_at 时间，我们使用 map 来指定更新的字段
+		updates := map[string]interface{}{
+			"name":      asset.Name,
+			"file_url":  asset.FileURL,
+			"size":      asset.Size,
+			"type":      asset.Type,
+			"thumbnail": asset.Thumbnail,
+			"metadata":  asset.Metadata,
 		}
-		query := fmt.Sprintf("INSERT INTO design_asset_tags (asset_id, tag_id) VALUES %s", strings.Join(valueStrings, ","))
-		if _, err := tx.ExecContext(ctx, query, valueArgs...); err != nil {
+
+		res := tx.Model(&model.DesignAsset{}).Where("id = ?", asset.ID).Updates(updates)
+		if res.Error != nil {
+			return res.Error
+		}
+
+		// 如果影响行数为 0，可能是因为 ID 不存在，也可能是因为数据完全没变。
+		// 为了严谨，查一下这条记录是否存在
+		if res.RowsAffected == 0 {
+			var count int64
+			if err := tx.Model(&model.DesignAsset{}).Where("id = ?", asset.ID).Count(&count).Error; err != nil {
+				return err
+			}
+			if count == 0 {
+				return ErrNotFound
+			}
+		}
+
+		// 清理旧的关联表记录
+		if err := tx.Table("design_asset_tags").Where("asset_id = ?", asset.ID).Delete(nil).Error; err != nil {
 			return err
 		}
-	}
 
-	return tx.Commit()
+		// 插入新的关联记录
+		if len(asset.TagIDs) > 0 {
+			var relations []map[string]interface{}
+			for _, tagID := range asset.TagIDs {
+				relations = append(relations, map[string]interface{}{
+					"asset_id": asset.ID,
+					"tag_id":   tagID,
+				})
+			}
+			if err := tx.Table("design_asset_tags").Create(&relations).Error; err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+}
+
+// fillFileSize 从磁盘读取文件并补全 Size 字段（如果 Size 为空且 FileURL 存在）
+func fillFileSize(asset *model.DesignAsset) {
+	if asset.Size == nil && asset.FileURL != "" {
+		filename := strings.TrimPrefix(asset.FileURL, "/uploads/")
+		filePath := filepath.Join("./uploads", filename)
+
+		if info, err := os.Stat(filePath); err == nil {
+			fileSize := info.Size()
+			asset.Size = &fileSize
+		}
+	}
 }
