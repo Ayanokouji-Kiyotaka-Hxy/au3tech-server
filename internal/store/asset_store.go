@@ -229,12 +229,35 @@ func (s *MySQLStore) ListAssets(ctx context.Context, tagIDs []int, assetType, ke
 
 // * 删除素材
 func (s *MySQLStore) DeleteAsset(ctx context.Context, id int) (bool, error) {
-	res, err := s.db.ExecContext(ctx, "DELETE FROM design_assets WHERE id = ?", id)
+	// 先查出来，为了拿到 file_url 和 thumbnail
+	var asset model.DesignAsset
+	err := s.gormDB.WithContext(ctx).First(&asset, id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil // 记录不存在，直接返回 false 即可
+	}
 	if err != nil {
 		return false, err
 	}
-	affected, _ := res.RowsAffected()
-	return affected > 0, nil
+
+	// 删除数据库记录
+	// (因为数据库里建了 ON DELETE CASCADE，所以 design_asset_tags 里的关联记录会自动删掉)
+	res := s.gormDB.WithContext(ctx).Delete(&model.DesignAsset{}, id)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	if res.RowsAffected == 0 {
+		return false, nil
+	}
+
+	// 删除物理文件
+	// 删除原图
+	deletePhysicalFile(asset.FileURL)
+	// 删除缩略图（如果有）
+	if asset.Thumbnail != nil {
+		deletePhysicalFile(*asset.Thumbnail)
+	}
+
+	return true, nil
 }
 
 // * 更新素材
@@ -303,5 +326,21 @@ func fillFileSize(asset *model.DesignAsset) {
 			fileSize := info.Size()
 			asset.Size = &fileSize
 		}
+	}
+}
+
+// deletePhysicalFile 删除物理磁盘上的文件（忽略文件不存在错误）
+func deletePhysicalFile(fileURL string) {
+	if fileURL == "" {
+		return
+	}
+	// 提取最底层的文件名，防止路径穿越攻击
+	filename := filepath.Base(fileURL)
+	filePath := filepath.Join("./uploads", filename)
+
+	// 尝试删除，如果文件本来就不在，忽略错误（os.IsNotExist）
+	if err := os.Remove(filePath); err != nil && !os.IsNotExist(err) {
+		// 注意：这里通常记录一条 log 即可，不阻断删除流程
+		// slog.Warn("failed to delete physical file", "path", filePath, "error", err)
 	}
 }
