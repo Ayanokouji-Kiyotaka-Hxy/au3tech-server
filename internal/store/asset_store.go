@@ -120,12 +120,12 @@ func (s *MySQLStore) UpdateTag(ctx context.Context, tag *model.AssetTag) error {
 
 // * 创建素材
 func (s *MySQLStore) CreateAsset(ctx context.Context, asset *model.DesignAsset) error {
-	fillFileSize(asset)
+	fillAssetInfo(asset)
 
 	// 使用 GORM 开启闭包事务
 	return s.gormDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(asset).Error; err != nil {
-			return nil
+			return err
 		}
 
 		if len(asset.TagIDs) > 0 {
@@ -262,7 +262,7 @@ func (s *MySQLStore) DeleteAsset(ctx context.Context, id int) (bool, error) {
 
 // * 更新素材
 func (s *MySQLStore) UpdateAsset(ctx context.Context, asset *model.DesignAsset) error {
-	fillFileSize(asset)
+	fillAssetInfo(asset)
 
 	return s.gormDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// 更新主表
@@ -316,12 +316,37 @@ func (s *MySQLStore) UpdateAsset(ctx context.Context, asset *model.DesignAsset) 
 	})
 }
 
-// fillFileSize 从磁盘读取文件并补全 Size 字段（如果 Size 为空且 FileURL 存在）
-func fillFileSize(asset *model.DesignAsset) {
-	if asset.Size == nil && asset.FileURL != "" {
-		filename := strings.TrimPrefix(asset.FileURL, "/uploads/")
-		filePath := filepath.Join("./uploads", filename)
+// fillAssetInfo 从文件路径中提取后缀补全 Type，并从磁盘补全 Size
+func fillAssetInfo(asset *model.DesignAsset) {
+	if asset.FileURL == "" {
+		return
+	}
 
+	filename := strings.TrimPrefix(asset.FileURL, "/uploads/")
+	filePath := filepath.Join("./uploads", filename)
+
+	// 1. 提取并映射文件类型
+	ext := strings.ToLower(filepath.Ext(filename)) // 比如 ".png"
+	switch ext {
+	case ".svg":
+		asset.Type = "svg"
+	case ".png":
+		asset.Type = "png"
+	case ".jpeg":
+		asset.Type = "jpeg"
+	case ".webp":
+		asset.Type = "webp"
+	case ".gif":
+		asset.Type = "gif"
+	default:
+		// 如果无法识别且前端没传，默认设为 other
+		if asset.Type == "" {
+			asset.Type = "other"
+		}
+	}
+
+	// 2. 读取物理文件补全 Size
+	if asset.Size == nil {
 		if info, err := os.Stat(filePath); err == nil {
 			fileSize := info.Size()
 			asset.Size = &fileSize
