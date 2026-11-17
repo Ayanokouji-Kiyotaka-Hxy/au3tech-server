@@ -22,6 +22,15 @@ export const asyncRoutes: RouteRecordRaw[] = [
           icon: 'HomeFilled',
         },
       },
+      {
+        path: 'assets',
+        name: 'Assets',
+        component: () => import('@/views/assets/index.vue'),
+        meta: {
+          title: '素材管理',
+          icon: 'Picture',
+        },
+      },
     ],
   },
 ];

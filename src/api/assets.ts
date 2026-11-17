@@ -10,7 +10,10 @@ import type {
 
 // ---------- 素材 ----------
 export function listAssets(params?: AssetQuery) {
-  return http.get<PageResult<DesignAsset>>('/assets', params);
+  const query: Record<string, unknown> = { ...params };
+  if (Array.isArray(query.tagIds))
+    query.tagIds = query.tagIds.length > 0 ? query.tagIds.join(',') : undefined;
+  return http.get<PageResult<DesignAsset>>('/assets', query);
 }
 
 export function createAsset(data: DesignAssetPayload) {

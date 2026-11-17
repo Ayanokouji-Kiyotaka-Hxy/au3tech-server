@@ -57,7 +57,16 @@ const emit = defineEmits<{
   loaded: [result: PageResult<T>];
 }>();
 
+defineSlots<{
+  // 为动态列插槽提供类型签名
+  [key: `col-${string}`]: (props: { row: T; $index: number }) => unknown;
+  toolbar?: () => unknown;
+  'toolbar-extra'?: () => unknown;
+  empty?: () => unknown;
+}>();
+
 // ! ----- 状态 -----
+//#region
 const tableRef = useTemplateRef<TableInstance>('tableRef');
 const loading = ref(false);
 const rows = ref<T[]>([]) as import('vue').Ref<T[]>;
@@ -65,15 +74,19 @@ const total = ref(0);
 const page = ref(1);
 const size = ref(props.defaultPageSize);
 const searchForm = ref<Record<string, unknown>>({});
+//#endregion
 
 // ! ----- 初始化搜索表单 -----
+//#region
 const initSearchForm = () => {
   for (const f of props.searchFields) {
     searchForm.value[f.prop] = f.defaultValue ?? (f.type === 'daterange' ? null : '');
   }
 };
+//#endregion
 
 // ! ----- 请求 -----
+//#region
 let requestSeq = 0;
 const fetchData = async () => {
   const seq = ++requestSeq;
@@ -109,8 +122,10 @@ const fetchData = async () => {
     if (seq === requestSeq) loading.value = false;
   }
 };
+//#endregion
 
 // ! ----- 交互 -----
+//#region
 const handleSearch = () => {
   page.value = 1;
   fetchData();
@@ -132,8 +147,10 @@ const handleSizeChange = (s: number) => {
   page.value = 1;
   fetchData();
 };
+//#endregion
 
 // ! ----- 对外 -----
+//#region
 const refresh = () => {
   return fetchData();
 };
@@ -157,24 +174,31 @@ defineExpose({
   getSelection,
   clearSelection,
 });
+//#endregion
 
 // ! ----- 计算属性 -----
+//#region
 const visibleColumns = computed(() => props.columns.filter((c) => c.visible !== false));
 
 const colKey = (col: ProTableColumn<T>, i: number) => {
   return col.prop || col.type || col.label || `col-${i}`;
 };
+//#endregion
 
 // ! ----- 工具 -----
+//#region
 const resolveSelectOptions = (f: SearchField) => {
   return f.dictType ? dictOptions(f.dictType) : f.options || [];
 };
+//#endregion
 
 // ! ----- 生命周期 -----
+//#region
 onMounted(() => {
   initSearchForm();
   if (props.immediate) fetchData();
 });
+//#endregion
 </script>
 
 <template>
@@ -199,9 +223,17 @@ onMounted(() => {
         <el-select
           v-else-if="f.type === 'select'"
           v-model="searchForm[f.prop]"
+          :multiple="f.multiple"
+          :collapse-tags="f.multiple"
+          :max-collapse-tags="3"
           :placeholder="f.placeholder || `请选择${f.label}`"
           :clearable="f.clearable !== false"
-          :style="{ width: typeof f.width === 'number' ? `${f.width}px` : f.width || '200px' }"
+          :style="{
+            width:
+              typeof f.width === 'number'
+                ? `${f.width}px`
+                : f.width || (f.multiple ? '260px' : '200px'),
+          }"
         >
           <el-option
             v-for="opt in resolveSelectOptions(f)"

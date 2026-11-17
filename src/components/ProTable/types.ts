@@ -48,6 +48,8 @@ export interface SearchField {
   options?: SearchOption[];
   /** 字典类型；存在时优先于 options */
   dictType?: string;
+  /** select 是否多选（值将变为数组） */
+  multiple?: boolean;
   /** 默认值 */
   defaultValue?: unknown;
   /** 控件宽度 */

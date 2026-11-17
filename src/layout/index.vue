@@ -60,6 +60,7 @@ const sidebarWidth = computed(() =>
     background: var(--color-bg-page);
     padding: @spacing-md;
     overflow-y: auto;
+    overflow-x: hidden;
     transition: background-color 0.3s;
   }
 }

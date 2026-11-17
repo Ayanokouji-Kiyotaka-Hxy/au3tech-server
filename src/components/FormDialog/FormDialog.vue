@@ -45,7 +45,18 @@ const emit = defineEmits<{
   closed: [];
 }>();
 
+defineSlots<{
+  [key: `field-${string}`]: (props: {
+    model: Partial<T>;
+    field: FormField;
+    mode: FormDialogMode;
+  }) => unknown;
+  /** 自定义命名插槽兜底，避免未声明插槽触发类型报错 */
+  [key: string]: unknown;
+}>();
+
 // ! ----- 状态 -----
+//#region
 const formRef = useTemplateRef<FormInstance>('formRef');
 const visible = ref<boolean>(props.modelValue);
 const mode = ref<FormDialogMode>('create');
@@ -60,8 +71,10 @@ watch(
   },
 );
 watch(visible, (v) => emit('update:modelValue', v));
+//#endregion
 
 // ! ----- 计算 -----
+//#region
 const visibleFields = computed(() => props.fields.filter((f) => !f.hidden));
 
 const rules = computed<FormRules>(() => {
@@ -73,8 +86,10 @@ const rules = computed<FormRules>(() => {
 const dialogTitle = computed(() =>
   mode.value === 'create' ? `新建${props.title}` : `编辑${props.title}`,
 );
+//#endregion
 
 // ! ----- 工具 -----
+//#region
 const getDefaultValue = (field: FormField): unknown => {
   if (field.defaultValue !== undefined) return field.defaultValue;
   switch (field.type) {
@@ -101,8 +116,10 @@ const clone = <V,>(val: V | undefined): V | undefined => {
 const resolveSelectOptions = (field: FormField) => {
   return field.dictType ? dictOptions(field.dictType) : field.options || [];
 };
+//#endregion
 
 // ! ----- 打开/关闭 -----
+//#region
 const open = (m: FormDialogMode, data?: T) => {
   mode.value = m;
   original.value = m === 'edit' ? clone(data) : undefined;
@@ -131,8 +148,10 @@ const close = () => {
 const reset = () => {
   formRef.value?.resetFields();
 };
+//#endregion
 
 // ! ----- 提交 -----
+//#region
 const submit = async () => {
   if (!formRef.value) return;
   const valid = await formRef.value.validate().catch(() => false);
@@ -160,6 +179,7 @@ const handleClosed = () => {
   model.value = {};
   original.value = undefined;
 };
+//#endregion
 
 defineExpose({ open, close, submit, reset, formRef });
 </script>
