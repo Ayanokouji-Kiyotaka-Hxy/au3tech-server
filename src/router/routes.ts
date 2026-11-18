@@ -49,6 +49,12 @@ export const asyncRoutes: RouteRecordRaw[] = [
             component: () => import('@/views/materials/categories/index.vue'),
             meta: { title: '材料分类', icon: 'FolderOpened' },
           },
+          {
+            path: 'detail/:id',
+            name: 'MaterialDetail',
+            component: () => import('@/views/materials/detail/index.vue'),
+            meta: { title: '材料详情', hidden: true },
+          },
         ],
       },
     ],

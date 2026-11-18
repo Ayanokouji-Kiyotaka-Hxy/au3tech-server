@@ -17,9 +17,12 @@ import type {
   MaterialSchemePayload,
 } from '@/types';
 import { formatTime } from '@/utils/tools';
-import { Delete, Edit, Plus } from '@element-plus/icons-vue';
+import { Delete, Edit, Link, Plus } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
+import { useRouter } from 'vue-router';
+
+const router = useRouter();
 
 // ! ----- 分类与特性缓存 -----
 //#region
@@ -104,7 +107,7 @@ const columns: ProTableColumn<Material>[] = [
     width: 160,
     formatter: (r) => formatTime(r.createdAt),
   },
-  { label: '操作', width: 150, fixed: 'right', align: 'center', slot: 'actions' },
+  { label: '操作', width: 300, fixed: 'right', align: 'center', slot: 'actions' },
 ];
 
 const searchFields = computed<SearchField[]>(() => [
@@ -211,6 +214,10 @@ const openCreate = () => {
 const openEdit = (row: Material) => {
   dialogRef.value?.open('edit', row);
 };
+
+const goDetail = (row: Material) => {
+  router.push({ name: 'MaterialDetail', params: { id: row.id } });
+};
 //#endregion
 
 // ! ----- 删除 -----
@@ -278,6 +285,7 @@ onMounted(() => {
 
       <!-- 操作列 -->
       <template #col-actions="{ row }">
+        <el-button text type="primary" :icon="Link" @click="goDetail(row)">详情</el-button>
         <el-button text type="primary" :icon="Edit" @click="openEdit(row)">编辑</el-button>
         <el-button text type="danger" :icon="Delete" @click="onDelete(row)">删除</el-button>
       </template>

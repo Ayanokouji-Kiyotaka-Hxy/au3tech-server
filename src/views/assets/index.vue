@@ -64,7 +64,7 @@ const columns: ProTableColumn<DesignAsset>[] = [
     slot: 'tags',
   },
   { prop: 'createdAt', label: '创建时间', width: 180, formatter: (r) => formatTime(r.createdAt) },
-  { label: '操作', width: 150, fixed: 'right', align: 'center', slot: 'actions' },
+  { label: '操作', width: 200, fixed: 'right', align: 'center', slot: 'actions' },
 ];
 
 const searchFields = computed<SearchField[]>(() => [
