@@ -31,6 +31,20 @@ export const asyncRoutes: RouteRecordRaw[] = [
           icon: 'Picture',
         },
       },
+      {
+        path: 'materials',
+        name: 'MaterialGroup',
+        redirect: '/materials/categories',
+        meta: { title: '材料管理', icon: 'Box' },
+        children: [
+          {
+            path: 'categories',
+            name: 'MaterialCategories',
+            component: () => import('@/views/materials/categories/index.vue'),
+            meta: { title: '材料分类', icon: 'FolderOpened' },
+          },
+        ],
+      },
     ],
   },
 ];
