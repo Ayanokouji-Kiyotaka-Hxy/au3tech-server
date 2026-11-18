@@ -181,7 +181,7 @@ func (s *MySQLStore) ListAssets(ctx context.Context, tagIDs []int, assetType, ke
 	// 查询当前页数据
 	var assets []model.DesignAsset
 	offset := (page - 1) * size
-	if err := db.Order("id DESC").Limit(size).Offset(offset).Find(&assets).Error; err != nil {
+	if err := db.Order("LOWER(CONVERT(name USING gbk)) ASC, id DESC").Limit(size).Offset(offset).Find(&assets).Error; err != nil {
 		return nil, 0, err
 	}
 
