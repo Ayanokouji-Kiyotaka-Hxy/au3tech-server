@@ -58,26 +58,13 @@ func (s *MySQLStore) CreateTag(ctx context.Context, tag *model.AssetTag) error {
 
 // * 获取标签列表
 func (s *MySQLStore) ListTags(ctx context.Context) ([]model.AssetTag, error) {
-	rows, err := s.db.QueryContext(
-		ctx,
-		"SELECT id, name, created_at, updated_at FROM asset_tags ORDER BY id DESC",
-	)
+	tags := make([]model.AssetTag, 0)
+
+	err := s.gormDB.WithContext(ctx).Order("LOWER(CONVERT(name USING gbk)) ASC, id DESC").Find(&tags).Error
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	tags := make([]model.AssetTag, 0)
-	for rows.Next() {
-		var t model.AssetTag
-		err := rows.Scan(&t.ID, &t.Name, &t.CreatedAt, &t.UpdatedAt)
-		if err != nil {
-			return nil, err
-		}
-		tags = append(tags, t)
-	}
-
-	return tags, rows.Err()
+	return tags, nil
 }
 
 // * 删除标签
