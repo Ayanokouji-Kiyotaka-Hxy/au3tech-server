@@ -1,0 +1,361 @@
+<script setup lang="ts">
+import { materialsApi } from '@/api';
+import {
+  FormDialog,
+  ProTable,
+  type FormField,
+  type ProTableColumn,
+  type SearchField,
+} from '@/components';
+import type {
+  MaterialFeature,
+  I18nMap,
+  Material,
+  MaterialCategory,
+  MaterialPayload,
+  MaterialScheme,
+  MaterialSchemePayload,
+} from '@/types';
+import { formatTime } from '@/utils/tools';
+import { Delete, Edit, Plus } from '@element-plus/icons-vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { computed, onMounted, ref, useTemplateRef } from 'vue';
+
+// ! ----- 分类与特性缓存 -----
+//#region
+const categoryTree = ref<MaterialCategory[]>([]);
+const categoryMap = ref<Map<number, string>>(new Map());
+const featureList = ref<MaterialFeature[]>([]);
+const featureMap = ref<Map<number, string>>(new Map());
+
+const flattenCategories = (nodes: MaterialCategory[]) => {
+  const flat: { label: string; value: number }[] = [];
+  const m = new Map<number, string>();
+  const walk = (list: MaterialCategory[], prefix = '') => {
+    for (const n of list) {
+      const label = prefix ? `${prefix} / ${n.name}` : n.name;
+      flat.push({ label, value: n.id });
+      m.set(n.id, n.name);
+      if (n.children) walk(n.children, label);
+    }
+  };
+  walk(nodes);
+  categoryMap.value = m;
+  return flat;
+};
+
+const categoryOptions = ref<{ label: string; value: number }[]>([]);
+
+const loadCategories = async () => {
+  try {
+    categoryTree.value = await materialsApi.getCategoryTree();
+    categoryOptions.value = flattenCategories(categoryTree.value);
+  } catch {
+    categoryTree.value = [];
+    categoryOptions.value = [];
+  }
+};
+
+const loadFeatures = async () => {
+  try {
+    featureList.value = await materialsApi.listFeatures();
+    const m = new Map<number, string>();
+    for (const f of featureList.value) m.set(f.id, f.name);
+    featureMap.value = m;
+  } catch {
+    featureList.value = [];
+  }
+};
+//#endregion
+
+// ! ----- ProTable 配置 -----
+//#region
+const proTableRef = useTemplateRef('proTableRef');
+
+const columns: ProTableColumn<Material>[] = [
+  { type: 'index', label: '#', width: 60, align: 'center' },
+  { prop: 'name', label: '材料名称', minWidth: 150, showOverflowTooltip: true },
+  { prop: 'brand', label: '品牌', width: 80, showOverflowTooltip: true },
+  {
+    prop: 'thicknessMm',
+    label: '厚度',
+    width: 100,
+    align: 'right',
+    formatter: (r) => (r.thicknessMm != null ? `${r.thicknessMm} mm` : '—'),
+  },
+  {
+    prop: 'categoryId',
+    label: '分类',
+    width: 100,
+    formatter: (r) => categoryMap.value.get(r.categoryId) ?? `#${r.categoryId}`,
+  },
+  { prop: 'featureIds', label: '特性', minWidth: 150, slot: 'features' },
+  { prop: 'i18n', label: '多语言', minWidth: 150, slot: 'i18n' },
+  {
+    prop: 'schemes',
+    label: '方案',
+    width: 90,
+    align: 'center',
+    formatter: (r) => `${r.schemes?.length ?? 0} 个`,
+  },
+  {
+    prop: 'createdAt',
+    label: '创建时间',
+    width: 160,
+    formatter: (r) => formatTime(r.createdAt),
+  },
+  { label: '操作', width: 150, fixed: 'right', align: 'center', slot: 'actions' },
+];
+
+const searchFields = computed<SearchField[]>(() => [
+  { prop: 'keyword', label: '关键词', type: 'input' },
+  {
+    prop: 'categoryId',
+    label: '分类',
+    type: 'select',
+    options: categoryOptions.value,
+    width: 220,
+  },
+  { prop: 'locale', label: '语言', type: 'select', dictType: 'locale', width: 140 },
+]);
+//#endregion
+
+// ! ----- 材料表单 -----
+//#region
+const dialogRef = useTemplateRef('dialogRef');
+
+const setI18n = (model: Partial<Material>, locale: string, value: string) => {
+  if (!model.i18n) model.i18n = {};
+  if (value) model.i18n[locale] = value;
+  else delete model.i18n[locale];
+};
+
+const fields: FormField[] = [
+  { prop: 'categoryId', label: '分类', type: 'slot', slot: 'field-categoryId', span: 24 },
+  {
+    prop: 'name',
+    label: '材料名称',
+    span: 24,
+    rules: [
+      { required: true, message: '请输入材料名称', trigger: 'blur' },
+      { max: 100, message: '不超过 100 个字符', trigger: 'blur' },
+    ],
+  },
+  { prop: 'brand', label: '品牌', span: 12, placeholder: '可选' },
+  {
+    prop: 'thicknessMm',
+    label: '厚度(mm)',
+    type: 'number',
+    span: 12,
+    min: 0,
+    step: 0.1,
+    precision: 2,
+  },
+  {
+    prop: 'featureIds',
+    label: '特性标签',
+    type: 'slot',
+    slot: 'field-featureIds',
+    defaultValue: [],
+  },
+  { prop: 'i18n', label: '多语言名称', type: 'slot', slot: 'field-i18n', defaultValue: {} },
+];
+//#endregion
+
+// ! ----- 提交处理 -----
+//#region
+const schemesToPayload = (schemes?: MaterialScheme[]): MaterialSchemePayload[] => {
+  if (!schemes || schemes.length === 0) return [];
+  return schemes.map((s) => ({
+    schemeName: s.schemeName,
+    machineId: s.machineId,
+    modeId: s.modeId,
+    processType: s.processType,
+    laserType: s.laserType,
+    isDefault: s.isDefault,
+    paramsList: s.paramsList,
+  }));
+};
+
+const onSubmit = async (
+  data: MaterialPayload,
+  ctx: { mode: 'create' | 'edit'; original?: Material },
+) => {
+  const i18n: I18nMap | null = data.i18n && Object.keys(data.i18n).length > 0 ? data.i18n : null;
+
+  const payload: MaterialPayload = {
+    categoryId: data.categoryId,
+    name: data.name,
+    brand: data.brand || '',
+    thicknessMm: Number(data.thicknessMm) || 0,
+    characteristics: data.characteristics || '',
+    i18n,
+    featureIds: data.featureIds || [],
+    // 编辑时保留原方案（避免 PUT 全量覆盖语义下丢失）；新建时不传
+    schemes:
+      ctx.mode === 'edit' && ctx.original ? schemesToPayload(ctx.original.schemes) : undefined,
+  };
+
+  console.log(payload);
+
+  if (ctx.mode === 'create') await materialsApi.createMaterial(payload);
+  else if (ctx.original) await materialsApi.updateMaterial(ctx.original.id, payload);
+
+  await proTableRef.value?.refresh();
+};
+
+const openCreate = () => {
+  dialogRef.value?.open('create');
+};
+
+const openEdit = (row: Material) => {
+  dialogRef.value?.open('edit', row);
+};
+//#endregion
+
+// ! ----- 删除 -----
+//#region
+const onDelete = async (row: Material) => {
+  try {
+    await ElMessageBox.confirm(`确认删除材料 [${row.name}] ?`, '删除确认', {
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      type: 'warning',
+    });
+  } catch {
+    return;
+  }
+
+  await materialsApi.deleteMaterial(row.id);
+  ElMessage.success('删除成功');
+  await proTableRef.value?.refresh();
+};
+//#endregion
+
+onMounted(() => {
+  loadCategories();
+  loadFeatures();
+});
+</script>
+
+<template>
+  <div class="materials-page">
+    <pro-table
+      ref="proTableRef"
+      :columns="columns"
+      :request="materialsApi.listMaterials"
+      :search-fields="searchFields"
+    >
+      <template #toolbar>
+        <el-button type="primary" :icon="Plus" @click="openCreate">新建材料</el-button>
+      </template>
+
+      <!-- 特性列 -->
+      <template #col-features="{ row }">
+        <el-space v-if="row.featureIds && row.featureIds.length > 0" :size="4" wrap>
+          <el-tag
+            v-for="fid in row.featureIds"
+            :key="fid"
+            size="small"
+            effect="plain"
+            type="success"
+          >
+            {{ featureMap.get(fid) ?? `${fid}` }}
+          </el-tag>
+        </el-space>
+        <span v-else class="placeholder">-</span>
+      </template>
+
+      <!-- 多语言列 -->
+      <template #col-i18n="{ row }">
+        <el-space v-if="row.i18n && Object.keys(row.i18n).length > 0" :size="4" wrap>
+          <el-tag v-for="(val, key) in row.i18n" :key="key" size="small" effect="plain" type="info">
+            {{ key }} : {{ val }}
+          </el-tag>
+        </el-space>
+        <span v-else class="placeholder">—</span>
+      </template>
+
+      <!-- 操作列 -->
+      <template #col-actions="{ row }">
+        <el-button text type="primary" :icon="Edit" @click="openEdit(row)">编辑</el-button>
+        <el-button text type="danger" :icon="Delete" @click="onDelete(row)">删除</el-button>
+      </template>
+    </pro-table>
+
+    <form-dialog
+      ref="dialogRef"
+      title="材料"
+      :fields="fields"
+      :submit-handler="onSubmit"
+      width="680px"
+    >
+      <template #field-categoryId="{ model }">
+        <el-tree-select
+          v-model="model.categoryId"
+          :data="categoryTree"
+          :props="{ label: 'name', value: 'id', children: 'children' }"
+          check-strictly
+          clearable
+          default-expand-all
+          placeholder="选择分类"
+          style="width: 100%"
+        />
+      </template>
+
+      <template #field-featureIds="{ model }">
+        <el-select
+          v-model="model.featureIds"
+          multiple
+          filterable
+          collapse-tags
+          collapse-tags-tooltip
+          :max-collapse-tags="5"
+          placeholder="选择特性标签"
+          style="width: 100%"
+        >
+          <el-option v-for="f in featureList" :key="f.id" :label="f.name" :value="f.id" />
+        </el-select>
+      </template>
+
+      <template #field-i18n="{ model }">
+        <div class="i18n-editor">
+          <el-input
+            :model-value="model.i18n?.zh ?? ''"
+            placeholder="中文名称"
+            maxlength="100"
+            show-word-limit
+            @update:model-value="(v: string) => setI18n(model, 'zh', v)"
+          >
+            <template #prepend>zh</template>
+          </el-input>
+          <el-input
+            :model-value="model.i18n?.en ?? ''"
+            placeholder="英文名称"
+            maxlength="100"
+            show-word-limit
+            @update:model-value="(v: string) => setI18n(model, 'en', v)"
+          >
+            <template #prepend>en</template>
+          </el-input>
+        </div>
+      </template>
+    </form-dialog>
+  </div>
+</template>
+
+<style lang="less" scoped>
+.materials-page {
+  .placeholder {
+    color: var(--color-text-placeholder);
+    font-size: @font-size-sm;
+  }
+
+  .i18n-editor {
+    display: flex;
+    flex-direction: column;
+    gap: @spacing-sm;
+    width: 100%;
+  }
+}
+</style>

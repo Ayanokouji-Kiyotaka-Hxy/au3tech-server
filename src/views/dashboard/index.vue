@@ -74,28 +74,19 @@ interface QuickEntry {
   label: string;
   icon: Component;
   routeName: string;
-  path: string;
 }
 
 const quickEntries: QuickEntry[] = [
-  { label: '素材管理', icon: Picture, routeName: 'Assets', path: '/assets' },
-  { label: '材料列表', icon: Box, routeName: 'Materials', path: '/materials' },
-  {
-    label: '材料分类',
-    icon: FolderOpened,
-    routeName: 'MaterialCategories',
-    path: '/materials/categories',
-  },
-  { label: '机器配置', icon: Setting, routeName: 'Configs', path: '/configs' },
-  { label: '用户管理', icon: User, routeName: 'Users', path: '/users' },
+  { label: '素材管理', icon: Picture, routeName: 'Assets' },
+  { label: '材料列表', icon: Box, routeName: 'Materials' },
+  { label: '材料分类', icon: FolderOpened, routeName: 'MaterialCategories' },
+  { label: '机器配置', icon: Setting, routeName: 'Configs' },
+  { label: '用户管理', icon: User, routeName: 'Users' },
 ];
 
 const goEntry = (entry: QuickEntry) => {
-  if (router.hasRoute(entry.routeName)) {
-    router.push(entry.path);
-  } else {
-    ElMessage.info(`${entry.label}模块开发中, 敬请期待`);
-  }
+  if (router.hasRoute(entry.routeName)) router.push({ name: entry.routeName });
+  else ElMessage.info(`${entry.label}模块开发中, 敬请期待`);
 };
 
 // ! ----- 系统信息 -----

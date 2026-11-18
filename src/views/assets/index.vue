@@ -13,6 +13,7 @@ import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import { Delete, Edit, Plus, PriceTag } from '@element-plus/icons-vue';
 import FormDialog from '@/components/FormDialog/FormDialog.vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { formatSize, formatTime } from '@/utils/tools';
 
 // ! ----- 标签数据 -----
 const tagList = ref<AssetTag[]>([]);
@@ -238,23 +239,6 @@ const onDeleteTag = async (tag: AssetTag) => {
   await proTableRef.value?.refresh();
 };
 
-//#endregion
-
-// ! ----- 工具 -----
-//#region
-const formatSize = (bytes: number): string => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
-};
-
-const formatTime = (t: string): string => {
-  if (!t) return '-';
-  const d = new Date(t);
-  if (Number.isNaN(d.getTime())) return t;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
 //#endregion
 
 onMounted(() => {

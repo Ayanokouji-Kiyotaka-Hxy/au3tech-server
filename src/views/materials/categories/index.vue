@@ -247,7 +247,7 @@ onMounted(loadTree);
           >
             <template #prepend>英文</template>
           </el-input>
-          <el-input
+          <!-- <el-input
             :model-value="model.i18n?.ja ?? ''"
             placeholder="日文名称"
             @update:model-value="(v: string) => setI18n(model, 'ja', v)"
@@ -274,7 +274,7 @@ onMounted(loadTree);
             @update:model-value="(v: string) => setI18n(model, 'ko', v)"
           >
             <template #prepend>韩文</template>
-          </el-input>
+          </el-input> -->
         </div>
       </template>
     </form-dialog>

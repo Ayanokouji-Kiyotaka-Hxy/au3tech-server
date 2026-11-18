@@ -65,6 +65,7 @@ export interface Material {
   name: string;
   brand: string;
   thicknessMm: number;
+  /** 特性描述（自由文本，与 featureIds 关联的特性标签不同） */
   characteristics: string;
   i18n: I18nMap | null;
   featureIds: number[];
