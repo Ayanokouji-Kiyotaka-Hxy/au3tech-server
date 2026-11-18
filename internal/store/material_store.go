@@ -261,6 +261,8 @@ func (s *MySQLStore) ListMaterials(ctx context.Context, categoryID int, keyword,
 	defer rows.Close()
 
 	materials := make([]model.Material, 0)
+	var materialIDs []int // 收集当前页的 material_id 用于批量查询 I18n
+
 	for rows.Next() {
 		var m model.Material
 		var featIDsStr *string
@@ -283,9 +285,52 @@ func (s *MySQLStore) ListMaterials(ctx context.Context, categoryID int, keyword,
 		}
 
 		materials = append(materials, m)
+		materialIDs = append(materialIDs, m.ID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
 	}
 
-	return materials, total, rows.Err()
+	if len(materials) == 0 {
+		return materials, total, nil
+	}
+
+	// 批量查询所有 I18n 翻译数据 (使用 GORM)
+	type I18nRecord struct {
+		MaterialID int    `gorm:"column:material_id"`
+		Locale     string `gorm:"column:locale"`
+		Name       string `gorm:"column:name"`
+	}
+	var i18nRecords []I18nRecord
+
+	err = s.gormDB.WithContext(ctx).
+		Table("material_i18n").
+		Select("material_id", "locale", "name").
+		Where("material_id IN ?", materialIDs).
+		Scan(&i18nRecords).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	// 在内存中组装 I18n Map
+	i18nMap := make(map[int]map[string]string)
+	for _, rec := range i18nRecords {
+		if i18nMap[rec.MaterialID] == nil {
+			i18nMap[rec.MaterialID] = make(map[string]string)
+		}
+		i18nMap[rec.MaterialID][rec.Locale] = rec.Name
+	}
+
+	// 填充到材料结构体中
+	for i := range materials {
+		if m, ok := i18nMap[materials[i].ID]; ok {
+			materials[i].I18n = m
+		} else {
+			materials[i].I18n = map[string]string{} // 防空
+		}
+	}
+
+	return materials, total, nil
 }
 
 // * 获取材料详情
