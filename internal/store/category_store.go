@@ -139,6 +139,8 @@ func (s *MySQLStore) ListAllCategories(ctx context.Context, locale string) ([]mo
 	defer rows.Close()
 
 	categories := make([]model.MaterialCategory, 0)
+	var catIDs []int
+
 	for rows.Next() {
 		var c model.MaterialCategory
 		err := rows.Scan(
@@ -148,6 +150,52 @@ func (s *MySQLStore) ListAllCategories(ctx context.Context, locale string) ([]mo
 			return nil, err
 		}
 		categories = append(categories, c)
+		catIDs = append(catIDs, c.ID)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	// 没有任何分类返回空
+	if len(categories) == 0 {
+		return categories, nil
+	}
+
+	// 批量查询所有 i18n 翻译数据
+	type I18nRecord struct {
+		CategoryId int    `gorm:"column:category_id"`
+		Locale     string `gorm:"column:locale"`
+		Name       string `gorm:"column:name"`
+	}
+	var i18nRecords []I18nRecord
+
+	err = s.gormDB.WithContext(ctx).
+		Table("category_i18n").
+		Select("category_id", "locale", "name").
+		Where("category_id IN ?", catIDs).
+		Scan(&i18nRecords).Error
+	if err != nil {
+		return nil, err
+	}
+
+	// 组装 I18n map
+	i18nMap := make(map[int]map[string]string)
+	for _, rec := range i18nRecords {
+		if i18nMap[rec.CategoryId] == nil {
+			i18nMap[rec.CategoryId] = make(map[string]string)
+		}
+		i18nMap[rec.CategoryId][rec.Locale] = rec.Name
+	}
+
+	// 填充到分类结构体中
+	for i := range categories {
+		if m, ok := i18nMap[categories[i].ID]; ok {
+			categories[i].I18n = m
+		} else {
+			// 如果没有翻译记录，给个空 map，防止前端拿到 null
+			categories[i].I18n = map[string]string{}
+		}
 	}
 	return categories, rows.Err()
 }
