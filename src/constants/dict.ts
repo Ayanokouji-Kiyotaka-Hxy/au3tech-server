@@ -26,10 +26,10 @@ const LOCAL_DICT: Record<DictType, DictItem[]> = {
 
   /** 素材类型（待对齐：后端 GET /api/assets 的 type 字段取值未在文档中列出） */
   assetType: [
-    { label: '图片', value: 'image', tagType: 'success' },
-    { label: '视频', value: 'video', tagType: 'warning' },
-    { label: '文档', value: 'doc', tagType: 'info' },
-    { label: '其他', value: 'other', tagType: 'info' },
+    { label: 'jpg', value: 'jpg', tagType: 'warning' },
+    { label: 'png', value: 'png', tagType: 'warning' },
+    { label: 'webp', value: 'webp', tagType: 'warning' },
+    { label: 'svg', value: 'svg', tagType: 'success' },
   ],
 
   /** 工艺方案 processType（待对齐：常见切/刻/打标/打孔，具体值以后端为准） */

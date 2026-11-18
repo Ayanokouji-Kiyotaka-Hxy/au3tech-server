@@ -44,7 +44,12 @@ const columns: ProTableColumn<DesignAsset>[] = [
     slot: 'thumbnail',
   },
   { prop: 'name', label: '名称', minWidth: 180, showOverflowTooltip: true },
-  { prop: 'type', label: '类型', width: 100, slot: 'type' },
+  {
+    prop: 'type',
+    label: '类型',
+    width: 100,
+    slot: 'type',
+  },
   {
     prop: 'size',
     label: '大小',
@@ -87,15 +92,7 @@ const assetFields = computed<FormField[]>(() => [
       { required: true, message: '请输入素材名称', trigger: 'blur' },
       { max: 100, message: '不超过 100 个字符', trigger: 'blur' },
     ],
-    span: 12,
-  },
-  {
-    prop: 'type',
-    label: '类型',
-    type: 'select',
-    dictType: 'assetType',
-    defaultValue: 'image',
-    span: 12,
+    span: 24,
   },
   {
     prop: 'fileURL',
@@ -129,8 +126,6 @@ const onSubmitAsset = async (
     name: data.name,
     fileURL: data.fileURL,
     tagIds: data.tagIds || [],
-    type: data.type || 'image',
-    size: data.size,
     thumbnail: data.thumbnail || '',
   };
 

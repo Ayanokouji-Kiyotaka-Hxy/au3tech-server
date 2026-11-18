@@ -30,8 +30,6 @@ export interface DesignAssetPayload {
   name: string;
   fileURL: string;
   tagIds?: number[];
-  type?: string;
-  size?: number;
   thumbnail?: string;
   metadata?: Record<string, unknown> | null;
 }
