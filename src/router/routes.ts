@@ -24,12 +24,23 @@ export const asyncRoutes: RouteRecordRaw[] = [
       },
       {
         path: 'assets',
-        name: 'Assets',
-        component: () => import('@/views/assets/index.vue'),
-        meta: {
-          title: '素材管理',
-          icon: 'Picture',
-        },
+        name: 'AssetGroup',
+        redirect: '/assets/list',
+        meta: { title: '素材管理', icon: 'Picture' },
+        children: [
+          {
+            path: 'list',
+            name: 'Assets',
+            component: () => import('@/views/assets/list/index.vue'),
+            meta: { title: '素材列表', icon: 'List' },
+          },
+          {
+            path: 'tags',
+            name: 'AssetTags',
+            component: () => import('@/views/assets/tags/index.vue'),
+            meta: { title: '素材标签', icon: 'Star' },
+          },
+        ],
       },
       {
         path: 'materials',

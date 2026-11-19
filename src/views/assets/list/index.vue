@@ -127,7 +127,7 @@ const onSubmitAsset = async (
     name: data.name,
     fileURL: data.fileURL,
     tagIds: data.tagIds || [],
-    thumbnail: data.thumbnail || '',
+    thumbnail: data.thumbnail || null,
   };
 
   if (ctx.mode === 'create') await assetsApi.createAsset(payload);

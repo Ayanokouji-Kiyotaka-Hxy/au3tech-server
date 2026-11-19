@@ -242,6 +242,26 @@ onMounted(() => {
             :value="opt.value"
           />
         </el-select>
+        <el-cascader
+          v-else-if="f.type === 'cascader'"
+          :options="resolveSelectOptions(f)"
+          v-model="searchForm[f.prop] as number"
+          :props="{
+            label: 'label',
+            value: 'value',
+            children: 'children',
+            checkStrictly: true,
+            emitPath: false,
+          }"
+          clearable
+          placeholder="选择分类"
+          :style="{
+            width:
+              typeof f.width === 'number'
+                ? `${f.width}px`
+                : f.width || (f.multiple ? '260px' : '200px'),
+          }"
+        />
         <el-input-number
           v-else-if="f.type === 'number'"
           v-model="searchForm[f.prop] as number"

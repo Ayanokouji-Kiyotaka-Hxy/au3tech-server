@@ -6,6 +6,7 @@ import {
   type FormField,
   type ProTableColumn,
   type SearchField,
+  type SearchOption,
 } from '@/components';
 import type {
   MaterialFeature,
@@ -31,28 +32,41 @@ const categoryMap = ref<Map<number, string>>(new Map());
 const featureList = ref<MaterialFeature[]>([]);
 const featureMap = ref<Map<number, string>>(new Map());
 
-const flattenCategories = (nodes: MaterialCategory[]) => {
-  const flat: { label: string; value: number }[] = [];
-  const m = new Map<number, string>();
-  const walk = (list: MaterialCategory[], prefix = '') => {
-    for (const n of list) {
-      const label = prefix ? `${prefix} / ${n.name}` : n.name;
-      flat.push({ label, value: n.id });
-      m.set(n.id, n.name);
-      if (n.children) walk(n.children, label);
-    }
-  };
-  walk(nodes);
-  categoryMap.value = m;
-  return flat;
+// const flattenCategories = (nodes: MaterialCategory[]) => {
+//   const flat: { label: string; value: number }[] = [];
+//   const m = new Map<number, string>();
+//   const walk = (list: MaterialCategory[], prefix = '') => {
+//     for (const n of list) {
+//       const label = prefix ? `${prefix} / ${n.name}` : n.name;
+//       flat.push({ label, value: n.id });
+//       m.set(n.id, n.name);
+//       if (n.children) walk(n.children, label);
+//     }
+//   };
+//   walk(nodes);
+//   categoryMap.value = m;
+//   return flat;
+// };
+
+const simplifyCategories = (nodes: MaterialCategory[]): SearchOption[] => {
+  const simple: SearchOption[] = [];
+  nodes.forEach((node) => {
+    const temp: SearchOption = { label: node.name, value: node.id };
+    categoryMap.value.set(node.id, node.name);
+    if (node.children) temp.children = simplifyCategories(node.children);
+    simple.push(temp);
+  });
+
+  return simple;
 };
 
-const categoryOptions = ref<{ label: string; value: number }[]>([]);
+const categoryOptions = ref<SearchOption[]>([]);
 
 const loadCategories = async () => {
   try {
     categoryTree.value = await materialsApi.getCategoryTree();
-    categoryOptions.value = flattenCategories(categoryTree.value);
+    // categoryOptions.value = flattenCategories(categoryTree.value);
+    categoryOptions.value = simplifyCategories(categoryTree.value);
   } catch {
     categoryTree.value = [];
     categoryOptions.value = [];
@@ -95,11 +109,11 @@ const columns: ProTableColumn<Material>[] = [
   { prop: 'featureIds', label: '特性', minWidth: 150, slot: 'features' },
   { prop: 'i18n', label: '多语言', minWidth: 150, slot: 'i18n' },
   {
-    prop: 'schemes',
+    prop: 'schemeCount',
     label: '方案',
     width: 90,
     align: 'center',
-    formatter: (r) => `${r.schemes?.length ?? 0} 个`,
+    formatter: (r) => `${r.schemeCount} 个`,
   },
   {
     prop: 'createdAt',
@@ -115,7 +129,7 @@ const searchFields = computed<SearchField[]>(() => [
   {
     prop: 'categoryId',
     label: '分类',
-    type: 'select',
+    type: 'cascader',
     options: categoryOptions.value,
     width: 220,
   },
@@ -299,13 +313,27 @@ onMounted(() => {
       width="680px"
     >
       <template #field-categoryId="{ model }">
-        <el-tree-select
+        <!-- <el-tree-select
           v-model="model.categoryId"
           :data="categoryTree"
           :props="{ label: 'name', value: 'id', children: 'children' }"
           check-strictly
           clearable
           default-expand-all
+          placeholder="选择分类"
+          style="width: 100%"
+        /> -->
+        <el-cascader
+          :options="categoryTree"
+          v-model="model.categoryId"
+          :props="{
+            label: 'name',
+            value: 'id',
+            children: 'children',
+            checkStrictly: true,
+            emitPath: false,
+          }"
+          clearable
           placeholder="选择分类"
           style="width: 100%"
         />

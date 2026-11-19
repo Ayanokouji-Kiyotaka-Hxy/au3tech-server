@@ -27,7 +27,6 @@ const activeMenu = computed(() => route.path);
         :collapse="appStore.sidebarCollapsed"
         :collapse-transition="false"
         router
-        unique-opened
       >
         <SidebarItem v-for="item in menuRoutes" :key="item.path" :item="item" base-path="/" />
       </el-menu>

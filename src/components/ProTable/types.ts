@@ -32,6 +32,7 @@ export interface ProTableColumn<T = Record<string, unknown>> {
 export interface SearchOption {
   label?: string;
   value?: string | number;
+  children?: SearchOption[];
 }
 
 /** 搜索表单字段 */
@@ -41,10 +42,10 @@ export interface SearchField {
   /** 标签 */
   label: string;
   /** 控件类型，默认input */
-  type?: 'input' | 'select' | 'number' | 'date' | 'daterange';
+  type?: 'input' | 'select' | 'cascader' | 'number' | 'date' | 'daterange';
   /** 占位提示 */
   placeholder?: string;
-  /** select 选项 */
+  /** select / cascader 选项 */
   options?: SearchOption[];
   /** 字典类型；存在时优先于 options */
   dictType?: string;

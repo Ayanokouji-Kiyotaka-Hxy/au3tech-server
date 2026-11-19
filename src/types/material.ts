@@ -70,6 +70,7 @@ export interface Material {
   i18n: I18nMap | null;
   featureIds: number[];
   schemes: MaterialScheme[];
+  schemeCount: number;
   createdAt: string;
   updatedAt: string;
 }
