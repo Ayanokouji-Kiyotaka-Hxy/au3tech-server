@@ -1,4 +1,4 @@
-export type Role = 'admin';
+export type Role = 'admin' | 'user';
 
 /** 登录请求 */
 export interface LoginParams {

@@ -11,6 +11,7 @@ export interface AdminUser {
   email: string;
   role: Role;
   status: UserStatus;
+  password?: string;
   createdAt: string;
 }
 
@@ -24,8 +25,9 @@ export interface CreateUserPayload {
 
 /** 更新用户（状态/角色/名称） */
 export interface UpdateUserPayload {
-  name?: string;
-  role?: Role;
+  name: string;
+  role: Role;
+  email: string;
   status?: UserStatus;
 }
 

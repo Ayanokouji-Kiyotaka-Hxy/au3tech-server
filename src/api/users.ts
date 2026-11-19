@@ -9,17 +9,21 @@ import type {
 } from '@/types';
 
 export function listUsers(params?: UserQuery) {
-  return http.get<PageResult<AdminUser>>('/admin/users', params);
+  return http.get<PageResult<AdminUser>>('/users', params);
 }
 
 export function createUser(data: CreateUserPayload) {
-  return http.post<AdminUser>('/admin/users', data);
+  return http.post<AdminUser>('/users', data);
 }
 
 export function updateUser(id: number, data: UpdateUserPayload) {
-  return http.put<AdminUser>(`/admin/users/${id}`, data);
+  return http.put<AdminUser>(`/users/${id}`, data);
 }
 
 export function resetUserPassword(id: number, data: ResetPasswordPayload) {
-  return http.put<void>(`/admin/users/${id}/password`, data);
+  return http.put<void>(`/users/${id}/password`, data);
+}
+
+export function deleteUser(id: number) {
+  return http.delete<void>(`/users/${id}`);
 }
