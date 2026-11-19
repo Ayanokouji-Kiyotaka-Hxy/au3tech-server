@@ -14,6 +14,9 @@ import { Delete, Edit, Plus, PriceTag } from '@element-plus/icons-vue';
 import FormDialog from '@/components/FormDialog/FormDialog.vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { formatSize, formatTime } from '@/utils/tools';
+import { useRouter } from 'vue-router';
+
+const router = useRouter();
 
 // ! ----- 标签数据 -----
 const tagList = ref<AssetTag[]>([]);
@@ -79,6 +82,10 @@ const searchFields = computed<SearchField[]>(() => [
     defaultValue: [],
   },
 ]);
+
+const goTagsPage = () => {
+  router.push({ name: 'AssetTags' });
+};
 //#endregion
 
 // ! ----- 素材新增编辑 -----
@@ -162,85 +169,6 @@ const onDeleteAsset = async (row: DesignAsset) => {
 };
 //#endregion
 
-// ! 标签管理弹窗
-//#region
-const tagDialogVisible = ref(false);
-const newTag = ref({ name: '', saving: false });
-const tagEditing = ref<{ id: number | null; name: string; saving: boolean }>({
-  id: null,
-  name: '',
-  saving: false,
-});
-
-const openTagDialog = () => {
-  tagDialogVisible.value = true;
-  tagEditing.value.id = null;
-  newTag.value.name = '';
-  loadTags();
-};
-
-const createTag = async () => {
-  const name = newTag.value.name.trim();
-  if (!name) return ElMessage.warning('请输入标签名');
-  if (name.length > 20) return ElMessage.warning('标签名长度不能超过 20 个字符');
-  newTag.value.saving = true;
-  try {
-    await assetsApi.createTag({ name });
-    ElMessage.success('创建成功');
-    newTag.value.name = '';
-    await loadTags();
-    await proTableRef.value?.refresh();
-  } finally {
-    newTag.value.saving = false;
-  }
-};
-
-const startEditTag = (tag: AssetTag) => {
-  tagEditing.value.id = tag.id;
-  tagEditing.value.name = tag.name;
-};
-
-const cancelEditTag = () => {
-  tagEditing.value.id = null;
-  tagEditing.value.name = '';
-};
-
-const saveEditTag = async () => {
-  if (tagEditing.value.id === null) return;
-  const name = tagEditing.value.name.trim();
-  if (!name) return ElMessage.warning('请输入标签名');
-  tagEditing.value.saving = true;
-
-  try {
-    await assetsApi.updateTag(tagEditing.value.id, { name });
-    ElMessage.success('更新成功');
-    tagEditing.value.id = null;
-    await loadTags();
-    await proTableRef.value?.refresh();
-  } finally {
-    tagEditing.value.saving = false;
-  }
-};
-
-const onDeleteTag = async (tag: AssetTag) => {
-  try {
-    await ElMessageBox.confirm(`确定删除标签 [${tag.name}] ?`, '删除确认', {
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
-      type: 'warning',
-    });
-  } catch {
-    return;
-  }
-
-  await assetsApi.deleteTag(tag.id);
-  ElMessage.success('删除成功');
-  await loadTags();
-  await proTableRef.value?.refresh();
-};
-
-//#endregion
-
 onMounted(() => {
   loadTags();
 });
@@ -257,7 +185,7 @@ onMounted(() => {
       <!-- 工具栏 -->
       <template #toolbar>
         <el-button type="primary" :icon="Plus" @click="openCreateAsset">新建素材</el-button>
-        <el-button :icon="PriceTag" @click="openTagDialog">标签管理</el-button>
+        <el-button :icon="PriceTag" @click="goTagsPage">标签管理</el-button>
       </template>
 
       <!-- 缩略图列 -->
@@ -325,76 +253,6 @@ onMounted(() => {
         </el-select>
       </template>
     </FormDialog>
-
-    <!-- 标签管理弹窗 -->
-    <el-dialog
-      v-model="tagDialogVisible"
-      title="标签管理"
-      width="560px"
-      :close-on-click-modal="false"
-    >
-      <div class="tag-create">
-        <el-input
-          v-model="newTag.name"
-          placeholder="输入新标签名后回车添加"
-          maxlength="20"
-          show-word-limit
-          @keyup.enter="createTag"
-        />
-        <el-button type="primary" :icon="Plus" :loading="newTag.saving" @click="createTag">
-          添加
-        </el-button>
-      </div>
-
-      <el-table
-        v-loading="tagLoading"
-        :data="tagList"
-        max-height="360"
-        stripe
-        empty-text="暂无标签"
-      >
-        <el-table-column prop="id" label="ID" width="70" align="center" />
-        <el-table-column>
-          <template #default="{ row }: { row: AssetTag }">
-            <el-input
-              v-if="tagEditing.id === row.id"
-              v-model="tagEditing.name"
-              size="small"
-              maxlength="20"
-              @keyup.enter="saveEditTag"
-              @keyup.esc="cancelEditTag"
-            />
-            <span v-else>{{ row.name }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="160" align="center">
-          <template #default="{ row }: { row: AssetTag }">
-            <template v-if="tagEditing.id === row.id">
-              <el-button
-                text
-                type="primary"
-                size="small"
-                :loading="tagEditing.saving"
-                @click="saveEditTag"
-              >
-                保存
-              </el-button>
-              <el-button text size="small" @click="cancelEditTag">取消</el-button>
-            </template>
-            <template v-else>
-              <el-button text type="primary" size="small" @click="startEditTag(row)">
-                编辑
-              </el-button>
-              <el-button text type="danger" size="small" @click="onDeleteTag(row)">删除</el-button>
-            </template>
-          </template>
-        </el-table-column>
-      </el-table>
-
-      <template #footer>
-        <el-button @click="tagDialogVisible = false">关闭</el-button>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
