@@ -66,3 +66,14 @@ func (s *UserService) Login(ctx context.Context, req *model.LoginRequest) (strin
 func (s *UserService) GetUserByID(ctx context.Context, id int) (*model.User, error) {
 	return s.store.GetUserByID(ctx, id)
 }
+
+// * 获取用户列表
+func (s *UserService) ListUsers(ctx context.Context, keyword string, page, size int) ([]model.User, int, error) {
+	if page < 1 {
+		page = 1
+	}
+	if size < 1 || size > 100 {
+		size = 10
+	}
+	return s.store.ListUsers(ctx, keyword, page, size)
+}

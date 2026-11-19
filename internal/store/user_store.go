@@ -16,6 +16,7 @@ type UserStore interface {
 	CreateUser(ctx context.Context, u *model.User) error
 	GetUserByID(ctx context.Context, id int) (*model.User, error)
 	GetUserByEmail(ctx context.Context, email string) (*model.User, error)
+	ListUsers(ctx context.Context, keyword string, page, size int) ([]model.User, int, error)
 }
 
 // 确保 MySQLStore 实现了 Store 接口
@@ -72,4 +73,31 @@ func (s *MySQLStore) GetUserByEmail(ctx context.Context, email string) (*model.U
 		return nil, err
 	}
 	return &u, nil
+}
+
+// * 获取用户列表
+func (s *MySQLStore) ListUsers(ctx context.Context, keyword string, page, size int) ([]model.User, int, error) {
+	db := s.gormDB.WithContext(ctx).Model(&model.User{})
+
+	// 模糊搜索：匹配姓名或邮箱
+	if keyword != "" {
+		db = db.Where("name LIKE ? OR email LIKE ?", "%"+keyword+"%", "%"+keyword+"%")
+	}
+
+	// 查总数
+	var total int64
+	if err := db.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	// 查分页数据
+	var users []model.User
+	offset := (page - 1) * size
+	// 注意：因为 model.User 里的 Password 字段加了 json:"-"，所以即使查出来也不会泄露给前端
+	err := db.Order("id DESC").Limit(size).Offset(offset).Find(&users).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	return users, int(total), nil
 }

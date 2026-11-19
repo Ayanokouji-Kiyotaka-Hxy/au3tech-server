@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"goserver/internal/middleware"
 	"goserver/internal/model"
@@ -24,6 +25,8 @@ func (h *UserHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/register", h.register)
 	mux.HandleFunc("POST /api/auth/login", h.login)
 	mux.HandleFunc("GET /api/auth/me", middleware.RequireAuth(h.getMe))
+
+	mux.HandleFunc("GET /api/users", middleware.RequireAdmin(h.listUsers))
 }
 
 func (h *UserHandler) register(w http.ResponseWriter, r *http.Request) {
@@ -68,4 +71,42 @@ func (h *UserHandler) getMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, http.StatusOK, user)
+}
+
+// ? 用户列表响应结构体
+type ListUsersResponse struct {
+	Data  []model.User `json:"data"`
+	Total int          `json:"total"`
+	Page  int          `json:"page"`
+	Size  int          `json:"size"`
+}
+
+// * 获取用户列表
+func (h *UserHandler) listUsers(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	keyword := q.Get("keyword")
+	page, _ := strconv.Atoi(q.Get("page"))
+	size, _ := strconv.Atoi(q.Get("size"))
+
+	users, total, err := h.svc.ListUsers(r.Context(), keyword, page, size)
+	if err != nil {
+		slog.Error("failed to list users", "error", err)
+		response.Error(w, http.StatusInternalServerError, "interval error")
+		return
+	}
+
+	// 回显给前端实际的 page 和 size
+	if page < 1 {
+		page = 1
+	}
+	if size < 1 || size > 100 {
+		size = 10
+	}
+
+	response.JSON(w, http.StatusOK, ListUsersResponse{
+		Data:  users,
+		Total: total,
+		Page:  page,
+		Size:  size,
+	})
 }
