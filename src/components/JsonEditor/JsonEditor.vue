@@ -29,17 +29,59 @@ const error = ref('');
 /** 内部更新标记：避免 emit 后父组件回写触发 text 二次赋值 */
 let internalUpdating = false;
 
+/** 简单数组单行显示的最大长度（含缩进），超过则回退为换行 */
+const INLINE_MAX = 80;
+
+const isPrimitive = (x: unknown): boolean => {
+  const t = typeof x;
+  return x === null || t === 'string' || t === 'number' || t === 'boolean';
+};
+
+const stringifyCompact = (value: unknown, indent = '', step = '  '): string => {
+  if (value === null || value === undefined) return 'null';
+
+  const t = typeof value;
+  if (t === 'number' || t === 'boolean') return String(value);
+  if (t === 'string') return JSON.stringify(value);
+
+  if (Array.isArray(value)) {
+    if (value.length === 0) return '[]';
+
+    // 简单数组
+    if (value.every(isPrimitive)) {
+      const inline = '[' + value.map((x) => stringifyCompact(x, indent, step)).join(', ') + ']';
+      if (inline.length + indent.length <= INLINE_MAX) return inline;
+    }
+
+    const inner = indent + step;
+    const items = value.map((x) => inner + stringifyCompact(x, inner, step));
+    return '[\n' + items.join(',\n') + '\n' + indent + ']';
+  }
+
+  if (t === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length === 0) return '{}';
+    const inner = indent + step;
+    const lines = entries.map(
+      ([k, v]) => inner + JSON.stringify(k) + ': ' + stringifyCompact(v, inner, step),
+    );
+    return '{\n' + lines.join(',\n') + '\n' + indent + '}';
+  }
+
+  return JSON.stringify(value) ?? 'null'; // symbol/function 兜底
+};
+
 function formatJson(v: unknown): string {
   if (v === null || v === undefined || v === '') return '';
   if (typeof v === 'string') {
     try {
-      return JSON.stringify(JSON.parse(v), null, 2);
+      return stringifyCompact(JSON.parse(v));
     } catch {
       return v;
     }
   }
   try {
-    return JSON.stringify(v, null, 2);
+    return stringifyCompact(v);
   } catch {
     return String(v);
   }
@@ -104,7 +146,7 @@ function format() {
     return;
   }
   if (r.value === null) return;
-  text.value = JSON.stringify(r.value, null, 2);
+  text.value = stringifyCompact(r.value);
   error.value = '';
   emitValue(r.value);
 }

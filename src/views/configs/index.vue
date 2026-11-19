@@ -5,15 +5,36 @@ import { Delete, Edit, Plus, Refresh } from '@element-plus/icons-vue';
 import { FormDialog, JsonEditor } from '@/components';
 import type { FormField } from '@/components/FormDialog/types';
 import * as configsApi from '@/api/configs';
-import type { MachineConfig, MachineConfigPayload } from '@/types';
+import type { MachineConfig, MachineConfigBlock, MachineConfigPayload } from '@/types';
 
 interface ConfigRow extends MachineConfig {
   machineId: string;
 }
 
-// ============================================================
-// 列表
-// ============================================================
+interface ConfigFormModel {
+  machineId: string;
+  /** 大 JSON：包含四个块，提交时拆分 */
+  configJson: Record<string, unknown> | null;
+}
+
+/** 后端约定的四个配置块 key，顺序固定，用于组装/拆分/空检查 */
+const CONFIG_KEYS = [
+  'axisParams',
+  'cameraCalibration',
+  'heightCalibration',
+  'scannerCalibration',
+] as const;
+
+type ConfigKey = (typeof CONFIG_KEYS)[number];
+
+const KEY_LABELS: Record<ConfigKey, string> = {
+  axisParams: '轴校准参数',
+  cameraCalibration: '相机校准参数',
+  heightCalibration: '测高校准参数',
+  scannerCalibration: '振镜校准参数',
+};
+
+// ! ----- 列表 -----
 const loading = ref(false);
 const rows = ref<ConfigRow[]>([]);
 
@@ -35,10 +56,9 @@ async function loadConfigs() {
   }
 }
 
-// ============================================================
-// 表单
-// ============================================================
+// ! ----- 表单 -----
 const dialogRef = useTemplateRef('dialogRef');
+const configJsonRef = useTemplateRef('configJsonRef');
 
 const fields: FormField[] = [
   {
@@ -51,40 +71,100 @@ const fields: FormField[] = [
       { max: 64, message: '不超过 64 个字符', trigger: 'blur' },
     ],
   },
-  { prop: 'axisParams', label: '轴参数', type: 'slot', slot: 'field-axisParams' },
-  { prop: 'cameraCalibration', label: '相机标定', type: 'slot', slot: 'field-cameraCalibration' },
-  { prop: 'heightCalibration', label: '高度标定', type: 'slot', slot: 'field-heightCalibration' },
   {
-    prop: 'scannerCalibration',
-    label: '扫描仪标定',
+    prop: 'configJson',
+    label: '配置 JSON',
     type: 'slot',
-    slot: 'field-scannerCalibration',
+    slot: 'field-configJson',
   },
 ];
 
+/** 新建时的空模板 */
+const buildEmptyConfigJson = (): Record<string, unknown> => {
+  return {
+    axisParams: null,
+    cameraCalibration: null,
+    heightCalibration: null,
+    scannerCalibration: null,
+  };
+};
+
+const rowToConfigJson = (row: ConfigRow): Record<string, unknown> => {
+  const json: Record<string, unknown> = {};
+  for (const k of CONFIG_KEYS) json[k] = row[k] ?? null;
+  return json;
+};
+
+const openCreate = () => {
+  dialogRef.value?.open('create', {
+    machineId: '',
+    configJson: buildEmptyConfigJson(),
+  } as unknown as ConfigFormModel);
+};
+
+const openEdit = (row: ConfigRow) => {
+  dialogRef.value?.open('edit', {
+    machineId: row.machineId,
+    configJson: rowToConfigJson(row),
+  } as unknown as ConfigFormModel);
+};
+
+const beforeSubmit = async (model: ConfigFormModel): Promise<boolean> => {
+  // JsonEditor 当前 textarea 内容是否合法 JSON
+  const editorOK = configJsonRef.value?.validate() ?? true;
+  if (!editorOK) {
+    ElMessage.warning('配置 JSON 格式有误，请修正后再保存');
+    return false;
+  }
+
+  // 2) 四个块全空 → 二次确认（避免误清空）
+  const json = (model.configJson || {}) as Record<string, unknown>;
+  const hasAny = CONFIG_KEYS.some((k) => !isEmptyBlock(json[k]));
+  if (!hasAny) {
+    try {
+      await ElMessageBox.confirm(
+        '当前 JSON 中四个配置块均为空，保存后将清空该机器的全部配置。是否继续？',
+        '确认清空配置',
+        { confirmButtonText: '继续保存', cancelButtonText: '返回修改', type: 'warning' },
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+};
+
 async function onSubmit(
-  data: MachineConfigPayload & { machineId: string },
+  data: ConfigFormModel,
   // _ctx: { mode: 'create' | 'edit'; original?: ConfigRow },
 ) {
   const machineId = (data.machineId || '').trim();
+  const json = (data.configJson || {}) as Record<string, unknown>;
+
+  // 未知字段软提示（不阻断，丢弃即可）
+  const unknownKeys = Object.keys(json).filter(
+    (k) => !(CONFIG_KEYS as readonly string[]).includes(k),
+  );
+
+  if (unknownKeys.length > 0)
+    ElMessage.warning(`以下字段不属于四个配置块，将被忽略：${unknownKeys.join('、')}`);
+
   const payload: MachineConfigPayload = {
-    axisParams: data.axisParams ?? null,
-    cameraCalibration: data.cameraCalibration ?? null,
-    heightCalibration: data.heightCalibration ?? null,
-    scannerCalibration: data.scannerCalibration ?? null,
+    axisParams: toBlock(json.axisParams),
+    cameraCalibration: toBlock(json.cameraCalibration),
+    heightCalibration: toBlock(json.heightCalibration),
+    scannerCalibration: toBlock(json.scannerCalibration),
   };
   // create / edit 都走 PUT upsert
   await configsApi.saveConfig(machineId, payload);
   await loadConfigs();
 }
 
-function openCreate() {
-  dialogRef.value?.open('create');
-}
-
-function openEdit(row: ConfigRow) {
-  dialogRef.value?.open('edit', row);
-}
+const toBlock = (v: unknown): MachineConfigBlock => {
+  if (v === undefined || v === null || v === '') return null;
+  return v as MachineConfigBlock;
+};
 
 async function onDelete(row: ConfigRow) {
   try {
@@ -128,6 +208,14 @@ function configuredCount(row: ConfigRow): number {
   ].filter((v) => !isEmptyBlock(v)).length;
 }
 
+const jsonPlaceholder = `请按以下四个字段组织 JSON（可只填需要配置的块）：
+{
+  "axisParams": { ... },
+  "cameraCalibration": { ... },
+  "heightCalibration": { ... },
+  "scannerCalibration": { ... }
+}`;
+
 onMounted(loadConfigs);
 </script>
 
@@ -156,31 +244,11 @@ onMounted(loadConfigs);
             <span class="machine-id">{{ row.machineId }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="轴校准参数" min-width="120">
+        <!-- 参数 -->
+        <el-table-column v-for="k in CONFIG_KEYS" :key="k" :label="KEY_LABELS[k]" min-width="120">
           <template #default="{ row }">
-            <span :class="isEmptyBlock(row.axisParams) ? 'placeholder' : 'configured'">
-              {{ summarizeBlock(row.axisParams) }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column label="相机校准参数" min-width="120">
-          <template #default="{ row }">
-            <span :class="isEmptyBlock(row.cameraCalibration) ? 'placeholder' : 'configured'">
-              {{ summarizeBlock(row.cameraCalibration) }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column label="测高校准参数" min-width="120">
-          <template #default="{ row }">
-            <span :class="isEmptyBlock(row.heightCalibration) ? 'placeholder' : 'configured'">
-              {{ summarizeBlock(row.heightCalibration) }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column label="振镜校准参数" min-width="130">
-          <template #default="{ row }">
-            <span :class="isEmptyBlock(row.scannerCalibration) ? 'placeholder' : 'configured'">
-              {{ summarizeBlock(row.scannerCalibration) }}
+            <span :class="isEmptyBlock(row[k]) ? 'placeholder' : 'configured'">
+              {{ summarizeBlock(row[k]) }}
             </span>
           </template>
         </el-table-column>
@@ -215,6 +283,7 @@ onMounted(loadConfigs);
       ref="dialogRef"
       title="机器配置"
       :fields="fields"
+      :before-submit="beforeSubmit"
       :submit-handler="onSubmit"
       width="760px"
     >
@@ -228,36 +297,19 @@ onMounted(loadConfigs);
         <div v-if="mode === 'edit'" class="field-tip">机器 ID 不可修改，如需变更请删除后新建</div>
       </template>
 
-      <template #field-axisParams="{ model }">
-        <JsonEditor
-          v-model="model.axisParams"
-          :rows="5"
-          placeholder='例如 {"x":{"speed":1200},"y":{"speed":1200}}'
-        />
-      </template>
-
-      <template #field-cameraCalibration="{ model }">
-        <JsonEditor
-          v-model="model.cameraCalibration"
-          :rows="5"
-          placeholder='例如 {"fx":1200.5,"fy":1200.5,"cx":640,"cy":360}'
-        />
-      </template>
-
-      <template #field-heightCalibration="{ model }">
-        <JsonEditor
-          v-model="model.heightCalibration"
-          :rows="5"
-          placeholder='例如 {"points":[{"z":1.2,"h":0.3}]}'
-        />
-      </template>
-
-      <template #field-scannerCalibration="{ model }">
-        <JsonEditor
-          v-model="model.scannerCalibration"
-          :rows="5"
-          placeholder='例如 {"offsetX":0,"offsetY":0,"scale":1}'
-        />
+      <template #field-configJson="{ model }">
+        <div class="config-json-wrapper">
+          <JsonEditor
+            ref="configJsonRef"
+            v-model="model.configJson"
+            :rows="14"
+            :placeholder="jsonPlaceholder"
+          />
+          <div class="field-tip">
+            四个配置块分别为：轴参数 / 相机标定 / 高度标定 / 扫描仪标定。可只填需要的块，
+            未填的块保存后将清空。
+          </div>
+        </div>
       </template>
     </FormDialog>
   </div>

@@ -12,6 +12,8 @@ interface Props {
   title: string;
   /** 字段 schema */
   fields: FormField[];
+  /** 提交前自定义校验；返回 false 则中断提交 */
+  beforeSubmit?: (model: T) => boolean | Promise<boolean>;
   /** 提交处理 */
   submitHandler: FormDialogSubmitHandler<T>;
   /** 新增模式预填值（如固定 categoryId） */
@@ -38,6 +40,7 @@ const props = withDefaults(defineProps<Props>(), {
   editText: '保存',
   cancelText: '取消',
   successMessage: '保存成功',
+  beforeSubmit: undefined,
 });
 
 const emit = defineEmits<{
@@ -137,7 +140,7 @@ const open = (m: FormDialogMode, data?: T) => {
 
   const initial: Record<string, unknown> = {};
   for (const f of props.fields) {
-    if (m === 'edit' && data && f.prop in data) {
+    if (data && f.prop in data) {
       initial[f.prop] = (data as Record<string, unknown>)[f.prop];
     } else if (m === 'create' && props.initialData && f.prop in props.initialData) {
       initial[f.prop] = (props.initialData as Record<string, unknown>)[f.prop];
@@ -174,6 +177,12 @@ const submit = async () => {
   if (!formRef.value) return;
   const valid = await formRef.value.validate().catch(() => false);
   if (!valid) return;
+
+  // 自定义提交前校验（如复杂字段内容检查），不通过则中断
+  if (props.beforeSubmit) {
+    const ok = await props.beforeSubmit(model.value as T);
+    if (!ok) return;
+  }
 
   submitting.value = true;
 
