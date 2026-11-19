@@ -47,10 +47,11 @@ type Material struct {
 	CreatedAt        time.Time `json:"createdAt"`
 	UpdatedAt        time.Time `json:"updatedAt"`
 
-	FeatureIDs    []int             `json:"featureIds"`        // 多对多关联
-	Schemes       []MaterialScheme  `json:"schemes,omitempty"` // 嵌套方案
-	I18n          map[string]string `json:"i18n"`              // key 为 locale, value 为名称
-	FeatureIDsStr string            `json:"featureIdsStr"`     // json:"-" 表示序列化时忽略内部字段
+	FeatureIDs    []int             `json:"featureIds"`           // 多对多关联
+	Schemes       []MaterialScheme  `json:"schemes,omitempty"`    // 嵌套方案
+	SchemeCount   int               `json:"schemeCount" gorm:"-"` // 仅用于列表统计，数据库无此列
+	I18n          map[string]string `json:"i18n"`                 // key 为 locale, value 为名称
+	FeatureIDsStr string            `json:"featureIdsStr"`        // json:"-" 表示序列化时忽略内部字段
 }
 
 // ! ----- 工艺方案 material_schemes -----

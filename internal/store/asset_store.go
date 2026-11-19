@@ -4,9 +4,6 @@ import (
 	"context"
 	"errors"
 	"goserver/internal/model"
-	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/go-sql-driver/mysql"
 	"gorm.io/gorm"
@@ -23,6 +20,7 @@ type AssetStore interface {
 	// * 素材
 	CreateAsset(ctx context.Context, asset *model.DesignAsset) error
 	ListAssets(ctx context.Context, tagIDs []int, assetType, keyword string, page, size int) ([]model.DesignAsset, int, error)
+	GetAsset(ctx context.Context, id int) (*model.DesignAsset, error)
 	DeleteAsset(ctx context.Context, id int) (bool, error)
 	UpdateAsset(ctx context.Context, asset *model.DesignAsset) error
 }
@@ -107,8 +105,6 @@ func (s *MySQLStore) UpdateTag(ctx context.Context, tag *model.AssetTag) error {
 
 // * 创建素材
 func (s *MySQLStore) CreateAsset(ctx context.Context, asset *model.DesignAsset) error {
-	fillAssetInfo(asset)
-
 	// 使用 GORM 开启闭包事务
 	return s.gormDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(asset).Error; err != nil {
@@ -214,43 +210,24 @@ func (s *MySQLStore) ListAssets(ctx context.Context, tagIDs []int, assetType, ke
 	return assets, int(total), nil
 }
 
-// * 删除素材
-func (s *MySQLStore) DeleteAsset(ctx context.Context, id int) (bool, error) {
-	// 先查出来，为了拿到 file_url 和 thumbnail
+// * 获取素材
+func (s *MySQLStore) GetAsset(ctx context.Context, id int) (*model.DesignAsset, error) {
 	var asset model.DesignAsset
 	err := s.gormDB.WithContext(ctx).First(&asset, id).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return false, nil // 记录不存在，直接返回 false 即可
-	}
 	if err != nil {
-		return false, err
+		return nil, err
 	}
+	return &asset, nil
+}
 
-	// 删除数据库记录
-	// (因为数据库里建了 ON DELETE CASCADE，所以 design_asset_tags 里的关联记录会自动删掉)
+// * 删除素材
+func (s *MySQLStore) DeleteAsset(ctx context.Context, id int) (bool, error) {
 	res := s.gormDB.WithContext(ctx).Delete(&model.DesignAsset{}, id)
-	if res.Error != nil {
-		return false, res.Error
-	}
-	if res.RowsAffected == 0 {
-		return false, nil
-	}
-
-	// 删除物理文件
-	// 删除原图
-	deletePhysicalFile(asset.FileURL)
-	// 删除缩略图（如果有）
-	if asset.Thumbnail != nil {
-		deletePhysicalFile(*asset.Thumbnail)
-	}
-
-	return true, nil
+	return res.RowsAffected > 0, res.Error
 }
 
 // * 更新素材
 func (s *MySQLStore) UpdateAsset(ctx context.Context, asset *model.DesignAsset) error {
-	fillAssetInfo(asset)
-
 	return s.gormDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// 更新主表
 		// 为了避免误覆盖 created_at 时间，我们使用 map 来指定更新的字段
@@ -301,58 +278,4 @@ func (s *MySQLStore) UpdateAsset(ctx context.Context, asset *model.DesignAsset) 
 
 		return nil
 	})
-}
-
-// fillAssetInfo 从文件路径中提取后缀补全 Type，并从磁盘补全 Size
-func fillAssetInfo(asset *model.DesignAsset) {
-	if asset.FileURL == "" {
-		return
-	}
-
-	filename := strings.TrimPrefix(asset.FileURL, "/uploads/")
-	filePath := filepath.Join("./uploads", filename)
-
-	// 1. 提取并映射文件类型
-	ext := strings.ToLower(filepath.Ext(filename)) // 比如 ".png"
-	switch ext {
-	case ".svg":
-		asset.Type = "svg"
-	case ".png":
-		asset.Type = "png"
-	case ".jpeg":
-		asset.Type = "jpeg"
-	case ".webp":
-		asset.Type = "webp"
-	case ".gif":
-		asset.Type = "gif"
-	default:
-		// 如果无法识别且前端没传，默认设为 other
-		if asset.Type == "" {
-			asset.Type = "other"
-		}
-	}
-
-	// 2. 读取物理文件补全 Size
-	if asset.Size == nil {
-		if info, err := os.Stat(filePath); err == nil {
-			fileSize := info.Size()
-			asset.Size = &fileSize
-		}
-	}
-}
-
-// deletePhysicalFile 删除物理磁盘上的文件（忽略文件不存在错误）
-func deletePhysicalFile(fileURL string) {
-	if fileURL == "" {
-		return
-	}
-	// 提取最底层的文件名，防止路径穿越攻击
-	filename := filepath.Base(fileURL)
-	filePath := filepath.Join("./uploads", filename)
-
-	// 尝试删除，如果文件本来就不在，忽略错误（os.IsNotExist）
-	if err := os.Remove(filePath); err != nil && !os.IsNotExist(err) {
-		// 注意：这里通常记录一条 log 即可，不阻断删除流程
-		// slog.Warn("failed to delete physical file", "path", filePath, "error", err)
-	}
 }

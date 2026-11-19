@@ -303,11 +303,28 @@ func (s *MySQLStore) ListMaterials(ctx context.Context, categoryID int, keyword,
 	}
 	var i18nRecords []I18nRecord
 
+	// 批量查询所有 Scheme 个数 (使用 GORM)
+	type SchemeCountRecord struct {
+		MaterialID int `gorm:"column:material_id"`
+		Count      int `gorm:"column:count"`
+	}
+	var schemeCounts []SchemeCountRecord
+
 	err = s.gormDB.WithContext(ctx).
 		Table("material_i18n").
 		Select("material_id", "locale", "name").
 		Where("material_id IN ?", materialIDs).
 		Scan(&i18nRecords).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	err = s.gormDB.WithContext(ctx).
+		Table("material_schemes").
+		Select("material_id, COUNT(*) as count").
+		Where("material_id IN ?", materialIDs).
+		Group("material_id").
+		Scan(&schemeCounts).Error
 	if err != nil {
 		return nil, 0, err
 	}
@@ -320,13 +337,26 @@ func (s *MySQLStore) ListMaterials(ctx context.Context, categoryID int, keyword,
 		}
 		i18nMap[rec.MaterialID][rec.Locale] = rec.Name
 	}
+	// 组装 Scheme 数量映射
+	countMap := make(map[int]int)
+	for _, rec := range schemeCounts {
+		countMap[rec.MaterialID] = rec.Count
+	}
 
 	// 填充到材料结构体中
 	for i := range materials {
+		// I18n 填充
 		if m, ok := i18nMap[materials[i].ID]; ok {
 			materials[i].I18n = m
 		} else {
 			materials[i].I18n = map[string]string{} // 防空
+		}
+
+		// SchemeCount 填充
+		if c, ok := countMap[materials[i].ID]; ok {
+			materials[i].SchemeCount = c
+		} else {
+			materials[i].SchemeCount = 0
 		}
 	}
 

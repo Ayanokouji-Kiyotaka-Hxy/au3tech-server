@@ -5,7 +5,13 @@ import (
 	"errors"
 	"goserver/internal/model"
 	"goserver/internal/store"
+	"image"
+	"os"
+	"path/filepath"
+	"strings"
 
+	"github.com/deepteams/webp"
+	"github.com/disintegration/imaging"
 	"github.com/go-sql-driver/mysql"
 )
 
@@ -69,12 +75,17 @@ func (s *AssetService) UpdateTag(ctx context.Context, id int, name string) (*mod
 // ! ----- 素材相关 -----
 
 // * 创建素材
-func (s *AssetService) CreateAsset(ctx context.Context, req *model.DesignAsset) (*model.DesignAsset, error) {
-	if req.Type == "" {
-		req.Type = "other"
+func (s *AssetService) CreateAsset(ctx context.Context, asset *model.DesignAsset) (*model.DesignAsset, error) {
+	// 提取信息并补全尺寸
+	fillAssetInfo(asset)
+
+	// 如果前端没传缩略图，自动生成
+	if asset.Thumbnail == nil && asset.FileURL != "" {
+		asset.Thumbnail = generateThumbnail(asset.FileURL)
 	}
 
-	err := s.store.CreateAsset(ctx, req)
+	// 落库
+	err := s.store.CreateAsset(ctx, asset)
 	if err != nil {
 		var mysqlErr *mysql.MySQLError
 		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1452 {
@@ -82,7 +93,7 @@ func (s *AssetService) CreateAsset(ctx context.Context, req *model.DesignAsset) 
 		}
 		return nil, err
 	}
-	return req, nil
+	return asset, nil
 }
 
 // * 获取素材列表
@@ -98,20 +109,33 @@ func (s *AssetService) ListAssets(ctx context.Context, tagIDs []int, assetType, 
 
 // * 删除素材
 func (s *AssetService) DeleteAsset(ctx context.Context, id int) error {
-	ok, err := s.store.DeleteAsset(ctx, id)
+	// 先查出来获取文件路径
+	asset, err := s.store.GetAsset(ctx, id)
 	if err != nil {
 		return err
 	}
-	if !ok {
-		return store.ErrNotFound
+
+	// 删除数据库记录
+	ok, err := s.store.DeleteAsset(ctx, id)
+	if err != nil || !ok {
+		return errors.New("failed to delete database record")
 	}
+
+	// 删除物理文件 (异步处理或者直接顺序删除均可)
+	deletePhysicalFile(asset.FileURL)
+	if asset.Thumbnail != nil {
+		deletePhysicalFile(*asset.Thumbnail)
+	}
+
 	return nil
 }
 
 // * 更新素材
 func (s *AssetService) UpdateAsset(ctx context.Context, asset *model.DesignAsset) error {
-	if asset.Name == "" || asset.FileURL == "" {
-		return errors.New("name and fileUrl are required")
+	fillAssetInfo(asset)
+
+	if asset.Thumbnail == nil && asset.FileURL != "" {
+		asset.Thumbnail = generateThumbnail(asset.FileURL)
 	}
 
 	err := s.store.UpdateAsset(ctx, asset)
@@ -123,4 +147,82 @@ func (s *AssetService) UpdateAsset(ctx context.Context, asset *model.DesignAsset
 		return err
 	}
 	return nil
+}
+
+// ! ----- 私有方法 -----
+
+// fillAssetInfo 提取类型和大小 (修改后仅处理 svg 和 webp)
+func fillAssetInfo(asset *model.DesignAsset) {
+	if asset.FileURL == "" {
+		return
+	}
+	filename := strings.TrimPrefix(asset.FileURL, "/uploads/")
+	filePath := filepath.Join("./uploads", filename)
+
+	ext := strings.ToLower(filepath.Ext(filename))
+	if ext == ".svg" {
+		asset.Type = "svg"
+	} else {
+		asset.Type = "image" // 统一视为位图
+	}
+
+	if asset.Size == nil {
+		if info, err := os.Stat(filePath); err == nil {
+			fileSize := info.Size()
+			asset.Size = &fileSize
+		}
+	}
+}
+
+// deletePhysicalFile 删除磁盘文件
+func deletePhysicalFile(fileURL string) {
+	if fileURL == "" {
+		return
+	}
+	filename := filepath.Base(fileURL)
+	filePath := filepath.Join("./uploads", filename)
+	_ = os.Remove(filePath) // 忽略错误
+}
+
+// generateThumbnail 自动生成缩略图，返回缩略图的 URL
+func generateThumbnail(fileURL string) *string {
+	filename := strings.TrimPrefix(fileURL, "/uploads/")
+	filePath := filepath.Join("./uploads", filename)
+	ext := strings.ToLower(filepath.Ext(filename))
+
+	// 如果是 SVG，直接把原图当作缩略图（因为矢量图可任意缩放）
+	if ext == ".svg" {
+		return &fileURL
+	}
+
+	// 打开原图
+	file, err := os.Open(filePath)
+	if err != nil {
+		return nil
+	}
+	defer file.Close()
+
+	img, _, err := image.Decode(file)
+	if err != nil {
+		return nil
+	}
+
+	// 生成 300x300 以内的缩略图 (保持比例，不裁剪)
+	thumbImg := imaging.Fit(img, 150, 150, imaging.Lanczos)
+
+	thumbFilename := strings.TrimSuffix(filename, ext) + "_thumb.webp"
+	thumbPath := filepath.Join("./uploads", thumbFilename)
+
+	out, err := os.Create(thumbPath)
+	if err != nil {
+		return nil
+	}
+	defer out.Close()
+
+	if err := webp.Encode(out, thumbImg, &webp.Options{Quality: 80}); err != nil {
+		return nil
+	}
+
+	thumbURL := "/uploads/" + thumbFilename
+	return &thumbURL
 }
