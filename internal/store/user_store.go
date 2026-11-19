@@ -17,6 +17,9 @@ type UserStore interface {
 	GetUserByID(ctx context.Context, id int) (*model.User, error)
 	GetUserByEmail(ctx context.Context, email string) (*model.User, error)
 	ListUsers(ctx context.Context, keyword string, page, size int) ([]model.User, int, error)
+	UpdateUser(ctx context.Context, u *model.User) error
+	UpdateUserPassword(ctx context.Context, id int, hashedPassword string) error
+	DeleteUser(ctx context.Context, id int) (bool, error)
 }
 
 // 确保 MySQLStore 实现了 Store 接口
@@ -100,4 +103,56 @@ func (s *MySQLStore) ListUsers(ctx context.Context, keyword string, page, size i
 	}
 
 	return users, int(total), nil
+}
+
+// * 更新用户
+func (s *MySQLStore) UpdateUser(ctx context.Context, u *model.User) error {
+	// 使用 map 局部更新，防止把 password 覆盖成空
+	updates := map[string]interface{}{
+		"name":  u.Name,
+		"email": u.Email,
+		"role":  u.Role,
+	}
+
+	res := s.gormDB.WithContext(ctx).Model(&model.User{}).Where("id = ?", u.ID).Updates(updates)
+	if res.Error != nil {
+		var mysqlErr *mysql.MySQLError
+		// 1062 是唯一键冲突（比如邮箱已经被别人用了）
+		if errors.As(res.Error, &mysqlErr) && mysqlErr.Number == 1062 {
+			return ErrDuplicate
+		}
+		return res.Error
+	}
+
+	// 如果影响行数为 0，可能是因为数据没变，也可能是 ID 不存在
+	if res.RowsAffected == 0 {
+		var count int64
+		s.gormDB.WithContext(ctx).Model(&model.User{}).Where("id = ?", u.ID).Count(&count)
+		if count == 0 {
+			return ErrNotFound
+		}
+	}
+	return nil
+}
+
+// * 更新用户密码
+func (s *MySQLStore) UpdateUserPassword(ctx context.Context, id int, hashedPassword string) error {
+	res := s.gormDB.WithContext(ctx).Model(&model.User{}).Where("id = ?", id).Update("password", hashedPassword)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		var count int64
+		s.gormDB.WithContext(ctx).Model(&model.User{}).Where("id = ?", id).Count(&count)
+		if count == 0 {
+			return ErrNotFound
+		}
+	}
+	return nil
+}
+
+// * 删除用户
+func (s *MySQLStore) DeleteUser(ctx context.Context, id int) (bool, error) {
+	res := s.gormDB.WithContext(ctx).Delete(&model.User{}, id)
+	return res.RowsAffected > 0, res.Error
 }

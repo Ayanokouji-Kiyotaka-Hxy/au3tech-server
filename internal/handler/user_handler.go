@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 	"goserver/internal/middleware"
 	"goserver/internal/model"
 	"goserver/internal/service"
+	"goserver/internal/store"
 	"goserver/pkg/response"
 )
 
@@ -27,6 +29,10 @@ func (h *UserHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/auth/me", middleware.RequireAuth(h.getMe))
 
 	mux.HandleFunc("GET /api/users", middleware.RequireAdmin(h.listUsers))
+	mux.HandleFunc("POST /api/users", middleware.RequireAdmin(h.createUser))
+	mux.HandleFunc("PUT /api/users/{id}", middleware.RequireAdmin(h.updateUser))
+	mux.HandleFunc("PUT /api/users/{id}/password", middleware.RequireAdmin(h.resetPassword))
+	mux.HandleFunc("DELETE /api/users/{id}", middleware.RequireAdmin(h.deleteUser))
 }
 
 func (h *UserHandler) register(w http.ResponseWriter, r *http.Request) {
@@ -109,4 +115,98 @@ func (h *UserHandler) listUsers(w http.ResponseWriter, r *http.Request) {
 		Page:  page,
 		Size:  size,
 	})
+}
+
+// * 创建用户
+func (h *UserHandler) createUser(w http.ResponseWriter, r *http.Request) {
+	var req model.CreateUserPayload
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+
+	user, err := h.svc.CreateUser(r.Context(), &req)
+	if err != nil {
+		if errors.Is(err, store.ErrDuplicate) {
+			response.Error(w, http.StatusConflict, "email already exists")
+			return
+		}
+		slog.Error("failed to create user", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	response.JSON(w, http.StatusCreated, user)
+}
+
+// * 更新用户
+func (h *UserHandler) updateUser(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+
+	var req model.UpdateUserPayload
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+
+	user, err := h.svc.UpdateUser(r.Context(), id, &req)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "user not found")
+			return
+		}
+		if errors.Is(err, store.ErrDuplicate) {
+			response.Error(w, http.StatusConflict, "email already exists")
+			return
+		}
+		slog.Error("failed to update user", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	response.JSON(w, http.StatusOK, user)
+}
+
+// * 更新用户密码
+func (h *UserHandler) resetPassword(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+
+	var req model.ResetPasswordPayload
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+
+	err := h.svc.ResetPassword(r.Context(), id, &req)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "user not found")
+			return
+		}
+		slog.Error("failed to reset password", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+
+	// 返回 204 No Content，因为前端定义的是 void
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// * 删除用户
+func (h *UserHandler) deleteUser(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+
+	err = h.svc.DeleteUser(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "user not found")
+			return
+		}
+		slog.Error("failed to delete user", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

@@ -77,3 +77,75 @@ func (s *UserService) ListUsers(ctx context.Context, keyword string, page, size 
 	}
 	return s.store.ListUsers(ctx, keyword, page, size)
 }
+
+// * 创建用户
+func (s *UserService) CreateUser(ctx context.Context, req *model.CreateUserPayload) (*model.User, error) {
+	if req.Password == "" {
+		return nil, errors.New("password is required")
+	}
+
+	// 密码哈希加密
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, err
+	}
+
+	role := req.Role
+	if role == "" {
+		role = "user" // 默认角色
+	}
+
+	user := &model.User{
+		Name:     req.Name,
+		Email:    req.Email,
+		Password: string(hash),
+		Role:     role,
+	}
+
+	if err := s.store.CreateUser(ctx, user); err != nil {
+		return nil, err
+	}
+	return user, nil
+}
+
+// * 更新用户
+func (s *UserService) UpdateUser(ctx context.Context, id int, req *model.UpdateUserPayload) (*model.User, error) {
+	user := &model.User{
+		ID:    id,
+		Name:  req.Name,
+		Email: req.Email,
+		Role:  req.Role,
+	}
+
+	if err := s.store.UpdateUser(ctx, user); err != nil {
+		return nil, err
+	}
+	return user, nil
+}
+
+// * 更新用户密码
+func (s *UserService) ResetPassword(ctx context.Context, id int, req *model.ResetPasswordPayload) error {
+	if req.Password == "" {
+		return errors.New("new password is required")
+	}
+
+	// 对新密码进行加密
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+
+	return s.store.UpdateUserPassword(ctx, id, string(hash))
+}
+
+// * 删除用户
+func (s *UserService) DeleteUser(ctx context.Context, id int) error {
+	ok, err := s.store.DeleteUser(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return store.ErrNotFound
+	}
+	return nil
+}
