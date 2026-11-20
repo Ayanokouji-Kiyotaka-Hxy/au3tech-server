@@ -46,7 +46,7 @@ const onThemeCommand = (mode: ThemeMode) => {
 
     <div class="navbar-right">
       <el-tag size="small" type="success" effect="plain">
-        {{ authStore.user?.role ?? 'admin' }}
+        {{ authStore.user?.role ?? 'user' }}
       </el-tag>
 
       <!-- 主体下拉框 -->

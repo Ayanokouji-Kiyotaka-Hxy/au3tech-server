@@ -28,7 +28,7 @@ export const setupRouterGuard = (router: Router) => {
 
     // 首次进入生成可访问路由
     if (!permission.loaded) {
-      const role = (auth.user?.role as Role) || 'admin';
+      const role = (auth.user?.role as Role) || 'user';
       await permission.generateRoutes(role);
     }
 
