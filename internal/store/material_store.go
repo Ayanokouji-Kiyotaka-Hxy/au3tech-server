@@ -4,12 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"goserver/internal/model"
 	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 type MaterialStore interface {
@@ -365,61 +367,54 @@ func (s *MySQLStore) ListMaterials(ctx context.Context, categoryID int, keyword,
 
 // * 获取材料详情
 func (s *MySQLStore) GetMaterialDetail(ctx context.Context, id int, locale string) (*model.Material, error) {
-	query := `
-		SELECT
-			m.id, m.stable_material_id, m.category_id, m.source, m.brand, m.thickness_mm, m.characteristics, 
-			COALESCE(i.name, m.name) AS display_name, m.created_at, m.updated_at
-		FROM materials m
-		LEFT JOIN material_i18n i ON m.id = i.material_id AND i.locale = ?
-		WHERE m.id = ?
-	`
 	var m model.Material
-	err := s.db.QueryRowContext(ctx, query, locale, id).Scan(
-		&m.ID,
-		&m.StableMaterialID,
-		&m.CategoryID,
-		&m.Source,
-		&m.Brand,
-		&m.ThicknessMm,
-		&m.Characteristics,
-		&m.Name,
-		&m.CreatedAt,
-		&m.UpdatedAt,
-	)
-	if err == sql.ErrNoRows {
+
+	// 查主表
+	err := s.gormDB.WithContext(ctx).First(&m, id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
 
-	// 查询该材料的特性 ID
-	fRows, err := s.db.QueryContext(
-		ctx,
-		"SELECT feature_id FROM material_material_features WHERE material_id = ?",
-		id,
-	)
-	if err == nil {
-		defer fRows.Close()
-		m.FeatureIDs = []int{}
-		for fRows.Next() {
-			var fid int
-			fRows.Scan(&fid)
-			m.FeatureIDs = append(m.FeatureIDs, fid)
+	// 查 I18n 并实现多语言回退
+	type I18nRecord struct {
+		Locale string `gorm:"column:locale"`
+		Name   string `gorm:"column:name"`
+	}
+	var I18nRecords []I18nRecord
+	_ = s.gormDB.WithContext(ctx).Table("material_i18n").
+		Select("locale", "name").
+		Where("material_id = ?", id).
+		Scan(&I18nRecords).Error
+
+	m.I18n = make(map[string]string)
+	for _, rec := range I18nRecords {
+		m.I18n[rec.Locale] = rec.Name
+		if rec.Locale == locale {
+			m.Name = rec.Name
 		}
 	}
 
-	if err := fRows.Err(); err != nil {
-		return nil, err
+	// 差特性
+	var featureIDs []int
+	_ = s.gormDB.WithContext(ctx).Table("material_material_features").
+		Where("material_id=?", id).
+		Pluck("feature_id", &featureIDs).Error
+
+	if featureIDs == nil {
+		m.FeatureIDs = []int{}
+	} else {
+		m.FeatureIDs = featureIDs
 	}
 
-	// 查询该材料的工艺方案
+	// 查工艺
 	sQuery := `
 		SELECT id, stable_scheme_id, scheme_name, machine_id, mode_id, process_type, laser_type, is_default,
 		params_json, effect_image_ref, material_test_matrix_json, created_at, updated_at 
 		FROM material_schemes WHERE material_id = ?
 	`
-
 	sRows, err := s.db.QueryContext(ctx, sQuery, id)
 	if err != nil {
 		return nil, err
@@ -429,30 +424,18 @@ func (s *MySQLStore) GetMaterialDetail(ctx context.Context, id int, locale strin
 	m.Schemes = make([]model.MaterialScheme, 0)
 	for sRows.Next() {
 		var sc model.MaterialScheme
-		var paramsStr string // 先接字符串
+		var paramsStr string
 		sc.MaterialID = id
-		err := sRows.Scan(
-			&sc.ID,
-			&sc.StableSchemeID,
-			&sc.SchemeName,
-			&sc.MachineID,
-			&sc.ModeID,
-			&sc.ProcessType,
-			&sc.LaserType,
-			&sc.IsDefault,
-			&paramsStr,
-			&sc.EffectImageRef,
-			&sc.MaterialTestMatrixJSON,
-			&sc.CreatedAt,
-			&sc.UpdatedAt,
-		)
+
+		err := sRows.Scan(&sc.ID, &sc.StableSchemeID, &sc.SchemeName, &sc.MachineID, &sc.ModeID, &sc.ProcessType, &sc.LaserType,
+			&sc.IsDefault, &paramsStr, &sc.EffectImageRef, &sc.MaterialTestMatrixJSON, &sc.CreatedAt, &sc.UpdatedAt)
 		if err != nil {
 			return nil, err
 		}
-		// 反序列化回 []string
+
 		if paramsStr != "" {
 			if err := json.Unmarshal([]byte(paramsStr), &sc.ParamsList); err != nil {
-				return nil, fmt.Errorf("unmarshal params_json failed: %w", err)
+				sc.ParamsList = []string{}
 			}
 		} else {
 			sc.ParamsList = []string{}
@@ -463,6 +446,8 @@ func (s *MySQLStore) GetMaterialDetail(ctx context.Context, id int, locale strin
 	if err := sRows.Err(); err != nil {
 		return nil, err
 	}
+
+	m.SchemeCount = len(m.Schemes)
 
 	return &m, nil
 }
