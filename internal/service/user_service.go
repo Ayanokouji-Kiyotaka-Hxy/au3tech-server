@@ -30,7 +30,7 @@ func (s *UserService) Register(ctx context.Context, req *model.RegisterRequest) 
 		Name:     req.Name,
 		Email:    req.Email,
 		Password: string(hash),
-		Role:     "admin",
+		Role:     "user",
 	}
 
 	return s.store.CreateUser(ctx, user)
