@@ -42,3 +42,9 @@ type UpdateUserPayload struct {
 type ResetPasswordPayload struct {
 	Password string `json:"password"`
 }
+
+// ! 修改自己密码的请求体
+type ChangePasswordPayload struct {
+	OldPassword string `json:"oldPassword"`
+	NewPassword string `json:"newPassword"`
+}

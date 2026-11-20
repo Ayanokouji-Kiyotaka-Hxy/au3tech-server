@@ -67,6 +67,39 @@ func (s *UserService) GetUserByID(ctx context.Context, id int) (*model.User, err
 	return s.store.GetUserByID(ctx, id)
 }
 
+// * 更新用户自己的密码
+func (s *UserService) ChangeOwnPassword(ctx context.Context, userID int, req *model.ChangePasswordPayload) error {
+	if req.NewPassword == "" {
+		return errors.New("new password is required")
+	}
+	if len(req.NewPassword) < 6 {
+		return errors.New("new password must be at least 6 characters")
+	}
+	if req.OldPassword == req.NewPassword {
+		return errors.New("new password must be different from old passwprd")
+	}
+
+	// 查出当前用户 (拿到旧的密码哈希)
+	user, err := s.store.GetUserByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+
+	// 校验旧密码是否正确
+	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.OldPassword)); err != nil {
+		return errors.New("old password is incorrect")
+	}
+
+	// 对新密码进行哈希加密
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+
+	// 更新密码 (复用我们之前写好的 UpdateUserPassword 方法)
+	return s.store.UpdateUserPassword(ctx, userID, string(hash))
+}
+
 // * 获取用户列表
 func (s *UserService) ListUsers(ctx context.Context, keyword string, page, size int) ([]model.User, int, error) {
 	if page < 1 {

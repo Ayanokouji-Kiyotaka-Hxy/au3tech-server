@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"goserver/internal/middleware"
 	"goserver/internal/model"
@@ -27,6 +28,7 @@ func (h *UserHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/register", h.register)
 	mux.HandleFunc("POST /api/auth/login", h.login)
 	mux.HandleFunc("GET /api/auth/me", middleware.RequireAuth(h.getMe))
+	mux.HandleFunc("PUT /api/auth/password", middleware.RequireAuth(h.changeOwnPassword))
 
 	mux.HandleFunc("GET /api/users", middleware.RequireAdmin(h.listUsers))
 	mux.HandleFunc("POST /api/users", middleware.RequireAdmin(h.createUser))
@@ -77,6 +79,45 @@ func (h *UserHandler) getMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, http.StatusOK, user)
+}
+
+// * 更新用户自己的密码
+func (h *UserHandler) changeOwnPassword(w http.ResponseWriter, r *http.Request) {
+	// 从中间件的 context 获取当前登录用户的 id
+	userID, ok := r.Context().Value(middleware.UserIDKey).(int)
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "invalid seesion")
+		return
+	}
+
+	var req model.ChangePasswordPayload
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+
+	// 调用 service
+	err := h.svc.ChangeOwnPassword(r.Context(), userID, &req)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "user not found")
+			return
+		}
+
+		// 拦截业务报错（旧密码错、新密码太短等）
+		errMsg := err.Error()
+		if strings.Contains(errMsg, "password") {
+			response.Error(w, http.StatusBadRequest, errMsg)
+			return
+		}
+
+		slog.Error("failed to change password", "error", err, "userId", userID)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+
+	// 修改成功，返回 204
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // ? 用户列表响应结构体
