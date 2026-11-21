@@ -24,8 +24,10 @@ func NewConfigHandler(svc *service.ConfigService) *ConfigHandler {
 func (h *ConfigHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/configs/{machineId}", h.getConfig)
 	mux.HandleFunc("GET /api/configs", h.listConfigs)
-	mux.HandleFunc("PUT /api/configs/{machineId}", middleware.RequireAdmin(h.upsertConfig))
+	mux.HandleFunc("POST /api/configs", middleware.RequireAdmin(h.createConfig))
+	mux.HandleFunc("PUT /api/configs/{machineId}", middleware.RequireAdmin(h.updateConfig))
 	mux.HandleFunc("DELETE /api/configs/{machineId}", middleware.RequireAdmin(h.deleteConfig))
+	mux.HandleFunc("GET /api/configs/machines", h.listMachineBasics)
 }
 
 // * 获取配置
@@ -40,8 +42,33 @@ func (h *ConfigHandler) getConfig(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, cfg)
 }
 
-// * 更新或插入配置
-func (h *ConfigHandler) upsertConfig(w http.ResponseWriter, r *http.Request) {
+// * 创建配置
+func (h *ConfigHandler) createConfig(w http.ResponseWriter, r *http.Request) {
+	var cfg model.MachineConfig
+	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+
+	err := h.svc.CreateConfig(r.Context(), &cfg)
+	if err != nil {
+		if errors.Is(err, store.ErrDuplicate) {
+			response.Error(w, http.StatusConflict, "machineId already exists")
+			return
+		}
+		if strings.Contains(err.Error(), "required") || strings.Contains(err.Error(), "valid JSON") {
+			response.Error(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		slog.Error("failed to create config", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	response.JSON(w, http.StatusCreated, cfg)
+}
+
+// * 更新配置
+func (h *ConfigHandler) updateConfig(w http.ResponseWriter, r *http.Request) {
 	machineID := r.PathValue("machineId")
 
 	var cfg model.MachineConfig
@@ -50,16 +77,20 @@ func (h *ConfigHandler) upsertConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 强制 URL 上的 machineId
+	// 强制以 URL 上的 ID 为准
 	cfg.MachineID = machineID
 
-	err := h.svc.UpsertConfig(r.Context(), &cfg)
+	err := h.svc.UpdateConfig(r.Context(), &cfg)
 	if err != nil {
-		if strings.Contains(err.Error(), "invalid") {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "machine config not found")
+			return
+		}
+		if strings.Contains(err.Error(), "required") || strings.Contains(err.Error(), "valid JSON") {
 			response.Error(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		slog.Error("failed to save config", "error", err)
+		slog.Error("failed to update config", "error", err)
 		response.Error(w, http.StatusInternalServerError, "internal error")
 		return
 	}
@@ -91,4 +122,15 @@ func (h *ConfigHandler) listConfigs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, http.StatusOK, configs)
+}
+
+// * 获取基础信息列表
+func (h *ConfigHandler) listMachineBasics(w http.ResponseWriter, r *http.Request) {
+	basics, err := h.svc.ListMachineBasics(r.Context())
+	if err != nil {
+		slog.Error("failed to list machine basics", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	response.JSON(w, http.StatusOK, basics)
 }

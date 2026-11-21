@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"goserver/internal/model"
 	"goserver/internal/store"
 )
@@ -29,40 +28,29 @@ func (s *ConfigService) GetConfig(ctx context.Context, machineID string) (*model
 	return cfg, nil
 }
 
-// * 更新或插入配置
-func (s *ConfigService) UpsertConfig(ctx context.Context, cfg *model.MachineConfig) error {
+// * 创建配置
+func (s *ConfigService) CreateConfig(ctx context.Context, cfg *model.MachineConfig) error {
 	if cfg.MachineID == "" {
 		return errors.New("machineId is required")
 	}
-
-	// 校验函数
-	validateAndInitJSON := func(data json.RawMessage, fieldName string) (json.RawMessage, error) {
-		if len(data) == 0 || string(data) == "null" {
-			return json.RawMessage("{}"), nil
-		}
-		var js interface{}
-		if err := json.Unmarshal(data, &js); err != nil {
-			return nil, fmt.Errorf("invalid %s JSON", fieldName)
-		}
-
-		return data, nil
+	if cfg.MachineName == "" {
+		return errors.New("machineName is required")
 	}
-
-	var err error
-	if cfg.AxisParams, err = validateAndInitJSON(cfg.AxisParams, "axisParams"); err != nil {
+	if err := s.validateJSON(cfg.ConfigData); err != nil {
 		return err
 	}
-	if cfg.CameraCalibration, err = validateAndInitJSON(cfg.CameraCalibration, "cameraCalibration"); err != nil {
-		return err
-	}
-	if cfg.HeightCalibration, err = validateAndInitJSON(cfg.HeightCalibration, "heightCalibration"); err != nil {
-		return err
-	}
-	if cfg.ScannerCalibration, err = validateAndInitJSON(cfg.ScannerCalibration, "scannerCalibration"); err != nil {
-		return err
-	}
+	return s.store.CreateConfig(ctx, cfg)
+}
 
-	return s.store.UpsertConfig(ctx, cfg)
+// * 更新配置
+func (s *ConfigService) UpdateConfig(ctx context.Context, cfg *model.MachineConfig) error {
+	if cfg.MachineName == "" {
+		return errors.New("machineName is required")
+	}
+	if err := s.validateJSON(cfg.ConfigData); err != nil {
+		return err
+	}
+	return s.store.UpdateConfig(ctx, cfg)
 }
 
 // * 删除配置
@@ -78,16 +66,22 @@ func (s *ConfigService) DeleteConfig(ctx context.Context, machineID string) erro
 }
 
 // * 获取配置列表
-func (s *ConfigService) ListConfigs(ctx context.Context) (map[string]*model.MachineConfig, error) {
-	list, err := s.store.ListConfigs(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (s *ConfigService) ListConfigs(ctx context.Context) ([]model.MachineConfig, error) {
+	return s.store.ListConfigs(ctx)
+}
 
-	result := make(map[string]*model.MachineConfig)
-	for i := range list {
-		result[list[i].MachineID] = &list[i]
-	}
+// * 获取基础信息列表
+func (s *ConfigService) ListMachineBasics(ctx context.Context) ([]model.MachineBasic, error) {
+	return s.store.ListMachineBasics(ctx)
+}
 
-	return result, nil
+// 提取公共的 JSON 校验逻辑
+func (s *ConfigService) validateJSON(data json.RawMessage) error {
+	if len(data) > 0 {
+		var js interface{}
+		if err := json.Unmarshal(data, &js); err != nil {
+			return errors.New("configData must be a valid JSON object")
+		}
+	}
+	return nil
 }
