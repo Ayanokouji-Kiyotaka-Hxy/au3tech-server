@@ -1,16 +1,12 @@
 import type { PageQuery } from './common';
 import type { Role } from './auth';
 
-/** 用户状态：1 启用，0 禁用 */
-export type UserStatus = 0 | 1;
-
 /** 用户实体（用户管理页） */
 export interface AdminUser {
   id: number;
   name: string;
   email: string;
   role: Role;
-  status: UserStatus;
   password?: string;
   createdAt: string;
 }
@@ -28,7 +24,6 @@ export interface UpdateUserPayload {
   name: string;
   role: Role;
   email: string;
-  status?: UserStatus;
 }
 
 /** 重置密码 */

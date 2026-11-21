@@ -14,7 +14,7 @@ export interface DictItem {
  * 字典类型枚举。新增字典先在此登记，再在 DICT 中补充条目。
  * 注意：所有枚举值需与后端最终对齐，标注「待对齐」的为占位假设。
  */
-export type DictType = 'locale' | 'assetType' | 'processType' | 'laserType' | 'role' | 'userStatus';
+export type DictType = 'locale' | 'assetType' | 'processType' | 'laserType' | 'role';
 
 /** 本地字典常量。未来接后端字典接口后，此处可保留为"兜底值"。 */
 const LOCAL_DICT: Record<DictType, DictItem[]> = {
@@ -50,12 +50,6 @@ const LOCAL_DICT: Record<DictType, DictItem[]> = {
   role: [
     { label: '管理员', value: 'admin', tagType: 'danger' },
     { label: '普通用户', value: 'user', tagType: 'info' },
-  ],
-
-  /** 用户状态；后端约定 1 启用、0 禁用 */
-  userStatus: [
-    { label: '启用', value: 1, tagType: 'success' },
-    { label: '禁用', value: 0, tagType: 'info' },
   ],
 };
 

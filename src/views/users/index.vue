@@ -28,7 +28,6 @@ const columns: ProTableColumn<AdminUser>[] = [
   { prop: 'name', label: '姓名', minWidth: 140, showOverflowTooltip: true },
   { prop: 'email', label: '邮箱', minWidth: 200, showOverflowTooltip: true },
   { prop: 'role', label: '角色', width: 110, align: 'center', slot: 'role' },
-  // { prop: 'status', label: '状态', width: 100, align: 'center', slot: 'status' },
   {
     prop: 'createdAt',
     label: '创建时间',
@@ -141,29 +140,6 @@ function openEdit(row: AdminUser) {
   dialogRef.value?.open('edit', row);
 }
 
-// 启用 / 禁用（切换前发请求，失败不切换）
-const switchingId = ref<number | null>(null);
-
-async function beforeStatusChange(row: AdminUser): Promise<boolean> {
-  const targetStatus = row.status === 1 ? 0 : 1;
-  switchingId.value = row.id;
-  try {
-    await usersApi.updateUser(row.id, {
-      name: row.name,
-      email: row.email,
-      role: row.role,
-      status: targetStatus,
-    });
-    ElMessage.success(targetStatus === 1 ? '已启用' : '已禁用');
-    return true;
-  } catch {
-    // request.ts 已弹错，保持当前状态
-    return false;
-  } finally {
-    switchingId.value = null;
-  }
-}
-
 // 重置密码
 const pwdVisible = ref(false);
 const pwdSaving = ref(false);
@@ -243,23 +219,6 @@ const onDeleteUser = async (row: AdminUser) => {
 
       <template #col-role="{ row }">
         <DictTag type="role" :value="row.role" />
-      </template>
-
-      <template #col-status="{ row }">
-        <el-tooltip
-          :disabled="row.id !== currentUserId"
-          content="不能禁用当前登录用户"
-          placement="top"
-        >
-          <el-switch
-            v-model="row.status"
-            :active-value="1"
-            :inactive-value="0"
-            :loading="switchingId === row.id"
-            :disabled="row.id === currentUserId"
-            :before-change="() => beforeStatusChange(row)"
-          />
-        </el-tooltip>
       </template>
 
       <template #col-actions="{ row }">
