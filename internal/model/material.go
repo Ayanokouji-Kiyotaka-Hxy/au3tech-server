@@ -1,6 +1,9 @@
 package model
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // ! ----- 分类 material_categories -----
 type MaterialCategory struct {
@@ -56,18 +59,18 @@ type Material struct {
 
 // ! ----- 工艺方案 material_schemes -----
 type MaterialScheme struct {
-	ID                     int       `json:"id"`
-	MaterialID             int       `json:"materialId"`
-	StableSchemeID         *string   `json:"stableSchemeId"`
-	SchemeName             *string   `json:"schemeName"`
-	MachineID              string    `json:"machineId"`
-	ModeID                 string    `json:"modeId"`
-	ProcessType            *string   `json:"processType"`
-	LaserType              *string   `json:"laserType"`
-	IsDefault              bool      `json:"isDefault"`
-	ParamsList             []string  `json:"paramsList"`
-	EffectImageRef         *string   `json:"effectImageRef"`
-	MaterialTestMatrixJSON *string   `json:"materialTestMatrixJson"`
-	CreatedAt              time.Time `json:"createdAt"`
-	UpdatedAt              time.Time `json:"updatedAt"`
+	ID                     int               `json:"id"`
+	MaterialID             int               `json:"materialId"`
+	StableSchemeID         *string           `json:"stableSchemeId"`
+	SchemeName             *string           `json:"schemeName"`
+	MachineID              string            `json:"machineId"`
+	ModeID                 string            `json:"modeId"`
+	ProcessType            *string           `json:"processType"`
+	LaserType              *string           `json:"laserType"`
+	IsDefault              bool              `json:"isDefault"`
+	ParamsList             []json.RawMessage `json:"paramsList"`
+	EffectImageRef         *string           `json:"effectImageRef"`
+	MaterialTestMatrixJSON *string           `json:"materialTestMatrixJson"`
+	CreatedAt              time.Time         `json:"createdAt"`
+	UpdatedAt              time.Time         `json:"updatedAt"`
 }

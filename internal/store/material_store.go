@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"goserver/internal/model"
+	"log/slog"
 	"strconv"
 	"strings"
 
@@ -104,8 +105,8 @@ func (s *MySQLStore) CreateMaterial(ctx context.Context, m *model.Material) erro
 			sid := uuid.NewString()
 			scheme.StableSchemeID = &sid
 		}
-		if scheme.ParamsList == nil {
-			scheme.ParamsList = []string{}
+		if len(scheme.ParamsList) == 0 {
+			scheme.ParamsList = []json.RawMessage{}
 		}
 
 		paramsJSON, _ := json.Marshal(scheme.ParamsList)
@@ -435,10 +436,11 @@ func (s *MySQLStore) GetMaterialDetail(ctx context.Context, id int, locale strin
 
 		if paramsStr != "" {
 			if err := json.Unmarshal([]byte(paramsStr), &sc.ParamsList); err != nil {
-				sc.ParamsList = []string{}
+				slog.Warn("invalid params_json", "schemeId", sc.ID, "error", err)
+				sc.ParamsList = []json.RawMessage{}
 			}
 		} else {
-			sc.ParamsList = []string{}
+			sc.ParamsList = []json.RawMessage{}
 		}
 		m.Schemes = append(m.Schemes, sc)
 	}
@@ -460,8 +462,8 @@ func (s *MySQLStore) CreateScheme(ctx context.Context, scheme *model.MaterialSch
 		sid := uuid.NewString()
 		scheme.StableSchemeID = &sid
 	}
-	if scheme.ParamsList == nil {
-		scheme.ParamsList = []string{}
+	if len(scheme.ParamsList) == 0 {
+		scheme.ParamsList = []json.RawMessage{}
 	}
 	paramsJSON, _ := json.Marshal(scheme.ParamsList)
 

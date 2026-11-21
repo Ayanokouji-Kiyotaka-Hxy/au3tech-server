@@ -348,13 +348,13 @@ func (h *MaterialHandler) getMaterialDetail(w http.ResponseWriter, r *http.Reque
 
 // ? 创建工艺请求结构体
 type CreateSchemeRequest struct {
-	SchemeName  *string  `json:"schemeName"`
-	MachineID   string   `json:"machineId"`
-	ModeID      string   `json:"modeId"`
-	ProcessType *string  `json:"processType"`
-	LaserType   *string  `json:"laserType"`
-	IsDefault   bool     `json:"isDefault"`
-	ParamsList  []string `json:"paramsList"`
+	SchemeName  *string           `json:"schemeName"`
+	MachineID   string            `json:"machineId"`
+	ModeID      string            `json:"modeId"`
+	ProcessType *string           `json:"processType"`
+	LaserType   *string           `json:"laserType"`
+	IsDefault   bool              `json:"isDefault"`
+	ParamsList  []json.RawMessage `json:"paramsList"`
 }
 
 // * 创建工艺
