@@ -237,7 +237,10 @@ func (s *MySQLStore) UpdateAsset(ctx context.Context, asset *model.DesignAsset) 
 			"size":      asset.Size,
 			"type":      asset.Type,
 			"thumbnail": asset.Thumbnail,
-			"metadata":  asset.Metadata,
+		}
+
+		if asset.Metadata != nil {
+			updates["metadata"] = asset.Metadata
 		}
 
 		res := tx.Model(&model.DesignAsset{}).Where("id = ?", asset.ID).Updates(updates)
