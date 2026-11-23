@@ -5,8 +5,8 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { Delete, Edit, Plus, Star } from '@element-plus/icons-vue';
 import { DictTag, FormDialog, JsonEditor } from '@/components';
 import type { FormField } from '@/components/FormDialog/types';
-import * as materialsApi from '@/api/materials';
 import type { Material, MaterialCategory, MaterialScheme, MaterialSchemePayload } from '@/types';
+import { configsApi, materialsApi } from '@/api';
 
 const route = useRoute();
 const router = useRouter();
@@ -15,9 +15,10 @@ const materialId = computed(() => Number(route.params.id));
 const loading = ref(false);
 const material = ref<Material | null>(null);
 
-// ---------- 分类 / 特性名称映射 ----------
+// ! ----- 分类 / 特性 / 机型名称映射 -----
 const categoryMap = ref<Map<number, string>>(new Map());
 const featureMap = ref<Map<number, string>>(new Map());
+const machines = ref<{ label: string; value: string }[]>([]);
 
 async function loadCategories() {
   try {
@@ -47,6 +48,15 @@ async function loadFeatures() {
   }
 }
 
+const loadMachines = async () => {
+  try {
+    const list = await configsApi.listBasicConfigs();
+    machines.value = list.map((m) => ({ label: m.machineId, value: m.machineId }));
+  } catch {
+    machines.value = [];
+  }
+};
+
 // ---------- 材料加载 ----------
 async function loadMaterial() {
   if (!materialId.value || Number.isNaN(materialId.value)) {
@@ -74,6 +84,7 @@ watch(
 onMounted(() => {
   loadCategories();
   loadFeatures();
+  loadMachines();
 });
 
 // ---------- 方案 FormDialog ----------
@@ -86,11 +97,25 @@ const schemeFields: FormField[] = [
     span: 12,
     rules: [{ required: true, message: '请输入方案名', trigger: 'blur' }],
   },
-  { prop: 'machineId', label: '机器 ID', span: 12, placeholder: '可选' },
-  { prop: 'modeId', label: '模式 ID', span: 12, placeholder: '可选' },
+  { prop: 'isDefault', label: '设为默认', type: 'switch', span: 12 },
+  {
+    prop: 'machineId',
+    label: '机器型号',
+    span: 12,
+    type: 'slot',
+    slot: 'field-machine',
+    rules: [{ required: true, message: '请选择机器型号', trigger: 'blur' }],
+  },
+  {
+    prop: 'modeId',
+    label: '模式 ID',
+    span: 12,
+    type: 'select',
+    dictType: 'operatingMode',
+    rules: [{ required: true, message: '请选择工作模式', trigger: 'blur' }],
+  },
   { prop: 'processType', label: '工艺类型', type: 'select', dictType: 'processType', span: 12 },
   { prop: 'laserType', label: '激光类型', type: 'select', dictType: 'laserType', span: 12 },
-  { prop: 'isDefault', label: '设为默认', type: 'switch', span: 12 },
   {
     prop: 'paramsList',
     label: '参数列表',
@@ -207,7 +232,7 @@ function formatTime(t: string): string {
           <el-descriptions-item label="创建时间">
             {{ formatTime(material.createdAt) }}
           </el-descriptions-item>
-          <el-descriptions-item label="特性描述" :span="2">
+          <el-descriptions-item label="描述" :span="2">
             <pre class="pre-wrap">{{ material.characteristics || '—' }}</pre>
           </el-descriptions-item>
           <el-descriptions-item label="多语言" :span="2">
@@ -316,6 +341,12 @@ function formatTime(t: string): string {
       :submit-handler="onSubmitScheme"
       width="720px"
     >
+      <template #field-machine="{ model }">
+        <el-select v-model="model.machineId" placeholder="请选择机器型号">
+          <el-option v-for="m in machines" :key="m.value" :label="m.label" :value="m.value" />
+        </el-select>
+      </template>
+
       <template #field-paramsList="{ model }">
         <JsonEditor
           v-model="model.paramsList"

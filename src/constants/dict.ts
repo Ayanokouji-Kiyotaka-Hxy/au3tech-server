@@ -14,7 +14,8 @@ export interface DictItem {
  * 字典类型枚举。新增字典先在此登记，再在 DICT 中补充条目。
  * 注意：所有枚举值需与后端最终对齐，标注「待对齐」的为占位假设。
  */
-export type DictType = 'locale' | 'assetType' | 'processType' | 'laserType' | 'role';
+export type DictType =
+  'locale' | 'assetType' | 'operatingMode' | 'processType' | 'laserType' | 'role';
 
 /** 本地字典常量。未来接后端字典接口后，此处可保留为"兜底值"。 */
 const LOCAL_DICT: Record<DictType, DictItem[]> = {
@@ -30,20 +31,23 @@ const LOCAL_DICT: Record<DictType, DictItem[]> = {
     { label: 'SVG', value: 'svg', tagType: 'success' },
   ],
 
-  /** 工艺方案 processType（待对齐：常见切/刻/打标/打孔，具体值以后端为准） */
-  processType: [
-    { label: '切割', value: 'cutting', tagType: 'primary' },
-    { label: '雕刻', value: 'engraving', tagType: 'warning' },
-    { label: '打标', value: 'marking', tagType: 'success' },
-    { label: '打孔', value: 'drilling', tagType: 'danger' },
+  /** 工作模式 */
+  operatingMode: [
+    { label: '平面(2d)', value: '2d', tagType: 'warning' },
+    { label: '立体(3d)', value: '3d', tagType: 'success' },
   ],
 
-  /** 激光类型（待对齐） */
+  /** 工艺方案 processType */
+  processType: [
+    { label: '线条雕刻', value: 'line', tagType: 'primary' },
+    { label: '填充雕刻', value: 'fill', tagType: 'warning' },
+    { label: '位图雕刻', value: 'bitmap', tagType: 'success' },
+  ],
+
+  /** 激光类型 */
   laserType: [
-    { label: '光纤', value: 'fiber', tagType: 'primary' },
-    { label: 'CO₂', value: 'co2', tagType: 'success' },
-    { label: '紫外', value: 'uv', tagType: 'warning' },
-    { label: '半导体', value: 'diode', tagType: 'info' },
+    { label: '蓝光', value: 'blue', tagType: 'primary' },
+    { label: '红光', value: 'red', tagType: 'danger' },
   ],
 
   /** 角色（当前仅 admin，预留扩展） */
