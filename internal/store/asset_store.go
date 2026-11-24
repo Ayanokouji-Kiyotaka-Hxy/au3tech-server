@@ -5,7 +5,6 @@ import (
 	"errors"
 	"goserver/internal/model"
 
-	"github.com/go-sql-driver/mysql"
 	"gorm.io/gorm"
 )
 
@@ -13,14 +12,15 @@ import (
 type AssetStore interface {
 	// * 标签
 	CreateTag(ctx context.Context, tag *model.AssetTag) error
-	ListTags(ctx context.Context) ([]model.AssetTag, error)
+	ListTags(ctx context.Context, locale string) ([]model.AssetTag, error)
+	GetTagByID(ctx context.Context, id int, locale string) (*model.AssetTag, error)
 	DeleteTag(ctx context.Context, id int) (bool, error)
 	UpdateTag(ctx context.Context, tag *model.AssetTag) error
 
 	// * 素材
 	CreateAsset(ctx context.Context, asset *model.DesignAsset) error
-	ListAssets(ctx context.Context, tagIDs []int, assetType, keyword string, page, size int) ([]model.DesignAsset, int, error)
-	GetAsset(ctx context.Context, id int) (*model.DesignAsset, error)
+	ListAssets(ctx context.Context, tagIDs []int, assetType, keyword, locale string, page, size int) ([]model.DesignAsset, int, error)
+	GetAssetByID(ctx context.Context, id int, locale string) (*model.DesignAsset, error)
 	DeleteAsset(ctx context.Context, id int) (bool, error)
 	UpdateAsset(ctx context.Context, asset *model.DesignAsset) error
 }
@@ -32,37 +32,96 @@ var _ AssetStore = (*MySQLStore)(nil)
 
 // * 创建标签
 func (s *MySQLStore) CreateTag(ctx context.Context, tag *model.AssetTag) error {
-	res, err := s.db.ExecContext(
-		ctx,
-		"INSERT INTO asset_tags (name) VALUES (?)",
-		tag.Name,
-	)
-	if err != nil {
-		// 处理唯一键冲突
-		var mysqlErr *mysql.MySQLError
-		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
-			return ErrDuplicate
+	return s.gormDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(tag).Error; err != nil {
+			return err
 		}
-		return err
-	}
 
-	id, err := res.LastInsertId()
-	if err != nil {
-		return err
-	}
-	tag.ID = int(id)
-	return nil
+		for locale, i18n := range tag.I18n {
+			err := tx.Exec("INSERT INTO asset_tag_i18n (tag_id, locale, name) VALUES (?, ?, ?)",
+				tag.ID, locale, i18n.Name).Error
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // * 获取标签列表
-func (s *MySQLStore) ListTags(ctx context.Context) ([]model.AssetTag, error) {
-	tags := make([]model.AssetTag, 0)
-
-	err := s.gormDB.WithContext(ctx).Order("LOWER(CONVERT(name USING gbk)) ASC, id DESC").Find(&tags).Error
+func (s *MySQLStore) ListTags(ctx context.Context, locale string) ([]model.AssetTag, error) {
+	var tags []model.AssetTag
+	err := s.gormDB.WithContext(ctx).
+		Order("LOWER(CONVERT(name USING gbk)) ASC, id DESC").
+		Find(&tags).Error
 	if err != nil {
 		return nil, err
 	}
+
+	if len(tags) == 0 {
+		return []model.AssetTag{}, nil
+	}
+
+	var tagIDs []int
+	for _, t := range tags {
+		tagIDs = append(tagIDs, t.ID)
+	}
+
+	type Record struct {
+		TagID  int    `gorm:"column:tag_id"`
+		Locale string `gorm:"column:locale"`
+		Name   string `gorm:"column:name"`
+	}
+	var records []Record
+	s.gormDB.WithContext(ctx).Table("asset_tag_i18n").Where("tag_id IN ?", tagIDs).Scan(&records)
+
+	// 组装map
+	recordMap := make(map[int][]Record)
+	for _, r := range records {
+		recordMap[r.TagID] = append(recordMap[r.TagID], r)
+	}
+
+	for i := range tags {
+		var locales []string
+		finalName := tags[i].Name
+		for _, r := range recordMap[tags[i].ID] {
+			locales = append(locales, r.Locale)
+			if r.Locale == locale {
+				finalName = r.Name
+			}
+		}
+		tags[i].Locale = locales
+		tags[i].Name = finalName
+	}
+
 	return tags, nil
+}
+
+// * 获取标签详情
+func (s *MySQLStore) GetTagByID(ctx context.Context, id int, locale string) (*model.AssetTag, error) {
+	var tag model.AssetTag
+	err := s.gormDB.WithContext(ctx).First(&tag, id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	type Record struct {
+		Locale string `gorm:"column:locale"`
+		Name   string `gorm:"column:name"`
+	}
+	var records []Record
+	s.gormDB.WithContext(ctx).Table("asset_tag_i18n").Where("tag_id = ?", id).Scan(&records)
+
+	tag.I18n = make(map[string]model.TagI18n)
+	finalName := tag.Name
+	for _, r := range records {
+		tag.I18n[r.Locale] = model.TagI18n{Name: r.Name}
+		tag.Locale = append(tag.Locale, r.Locale)
+		if r.Locale == locale {
+			finalName = r.Name
+		}
+	}
+	tag.Name = finalName
+	return &tag, nil
 }
 
 // * 删除标签
@@ -77,28 +136,37 @@ func (s *MySQLStore) DeleteTag(ctx context.Context, id int) (bool, error) {
 
 // * 更新标签
 func (s *MySQLStore) UpdateTag(ctx context.Context, tag *model.AssetTag) error {
-	res, err := s.db.ExecContext(
-		ctx,
-		"UPDATE asset_tags SET name = ? WHERE id = ?",
-		tag.Name,
-		tag.ID,
-	)
-	if err != nil {
-		var mysqlErr *mysql.MySQLError
-		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
-			return ErrDuplicate
+	return s.gormDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		updates := map[string]interface{}{
+			"name": tag.Name,
 		}
-		return err
-	}
-	affected, _ := res.RowsAffected()
-	if affected == 0 {
-		// 可能是因为没变，或者不存在
-		var exists int
-		if err := s.db.QueryRowContext(ctx, "SELECT 1 FROM asset_tags WHERE id = ?", tag.ID).Scan(&exists); err != nil {
-			return ErrNotFound
+		res := tx.Model(&model.AssetTag{}).Where("id = ?", tag.ID).Updates(updates)
+		if res.Error != nil {
+			return res.Error
 		}
-	}
-	return nil
+		if res.RowsAffected == 0 {
+			var count int64
+			tx.Model(&model.AssetTag{}).Where("id = ?", tag.ID).Count(&count)
+			if count == 0 {
+				return ErrNotFound
+			}
+		}
+		// 未传 i18n 时保留原有多语言数据，传了则整体覆盖
+		if tag.I18n != nil {
+			if err := tx.Exec("DELETE FROM asset_tag_i18n WHERE tag_id = ?", tag.ID).Error; err != nil {
+				return err
+			}
+
+			for locale, i18n := range tag.I18n {
+				err := tx.Exec("INSERT INTO asset_tag_i18n (tag_id, locale, name) VALUES (?, ?, ?)",
+					tag.ID, locale, i18n.Name).Error
+				if err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
 }
 
 // ! ----- 素材相关 -----
@@ -125,12 +193,18 @@ func (s *MySQLStore) CreateAsset(ctx context.Context, asset *model.DesignAsset) 
 			}
 		}
 
+		if len(asset.I18n) > 0 {
+			for loc, i18n := range asset.I18n {
+				tx.Exec("INSERT INTO design_asset_i18n (asset_id, locale, name) VALUES (?, ?, ?)", asset.ID, loc, i18n.Name)
+			}
+		}
+
 		return nil
 	})
 }
 
 // * 获取素材列表
-func (s *MySQLStore) ListAssets(ctx context.Context, tagIDs []int, assetType, keyword string, page, size int) ([]model.DesignAsset, int, error) {
+func (s *MySQLStore) ListAssets(ctx context.Context, tagIDs []int, assetType, keyword, locale string, page, size int) ([]model.DesignAsset, int, error) {
 	db := s.gormDB.WithContext(ctx).Model(&model.DesignAsset{})
 
 	// 构建基础过滤条件
@@ -199,24 +273,73 @@ func (s *MySQLStore) ListAssets(ctx context.Context, tagIDs []int, assetType, ke
 		tagMap[rel.AssetID] = append(tagMap[rel.AssetID], rel.TagID)
 	}
 
+	// 批量查I18n
+	type Record struct {
+		AssetID int    `gorm:"column:asset_id"`
+		Locale  string `gorm:"column:locale"`
+		Name    string `gorm:"column:name"`
+	}
+	var records []Record
+	s.gormDB.WithContext(ctx).Table("design_asset_i18n").Where("asset_id IN ?", assetIDs).Scan(&records)
+
+	recordMap := make(map[int][]Record)
+	for _, r := range records {
+		recordMap[r.AssetID] = append(recordMap[r.AssetID], r)
+	}
+
 	for i := range assets {
 		if ids, ok := tagMap[assets[i].ID]; ok {
 			assets[i].TagIDs = ids
 		} else {
 			assets[i].TagIDs = []int{}
 		}
+
+		var locales []string
+		finalName := assets[i].Name
+		for _, r := range recordMap[assets[i].ID] {
+			locales = append(locales, r.Locale)
+			if r.Locale == locale {
+				finalName = r.Name
+			}
+		}
+		assets[i].Locale = locales
+		assets[i].Name = finalName
 	}
 
 	return assets, int(total), nil
 }
 
-// * 获取素材
-func (s *MySQLStore) GetAsset(ctx context.Context, id int) (*model.DesignAsset, error) {
+// * 获取素材详情
+func (s *MySQLStore) GetAssetByID(ctx context.Context, id int, locale string) (*model.DesignAsset, error) {
 	var asset model.DesignAsset
 	err := s.gormDB.WithContext(ctx).First(&asset, id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
 	if err != nil {
 		return nil, err
 	}
+
+	// 查TagIDs
+	s.gormDB.WithContext(ctx).Table("design_asset_tags").Where("asset_id = ?", id).Pluck("tag_id", &asset.TagIDs)
+
+	type Record struct {
+		Locale string `gorm:"column:locale"`
+		Name   string `gorm:"column:name"`
+	}
+	var records []Record
+	s.gormDB.WithContext(ctx).Table("design_asset_i18n").Where("asset_id = ?", id).Scan(&records)
+
+	asset.I18n = make(map[string]model.AssetI18n)
+	finalName := asset.Name
+	for _, r := range records {
+		asset.I18n[r.Locale] = model.AssetI18n{Name: r.Name}
+		asset.Locale = append(asset.Locale, r.Locale)
+		if r.Locale == locale {
+			finalName = r.Name
+		}
+	}
+	asset.Name = finalName
 	return &asset, nil
 }
 
@@ -276,6 +399,16 @@ func (s *MySQLStore) UpdateAsset(ctx context.Context, asset *model.DesignAsset) 
 			}
 			if err := tx.Table("design_asset_tags").Create(&relations).Error; err != nil {
 				return err
+			}
+		}
+
+		if err := tx.Table("design_asset_i18n").Where("asset_id = ?", asset.ID).Delete(nil).Error; err != nil {
+			return err
+		}
+
+		if len(asset.I18n) > 0 {
+			for loc, i18n := range asset.I18n {
+				tx.Exec("INSERT INTO design_asset_i18n (asset_id, locale, name) VALUES (?, ?, ?)", asset.ID, loc, i18n.Name)
 			}
 		}
 

@@ -26,16 +26,13 @@ func NewAssetService(s store.AssetStore) *AssetService {
 // ! ----- 标签相关 -----
 
 // * 创建标签
-func (s *AssetService) CreateTag(ctx context.Context, name string) (*model.AssetTag, error) {
-	if name == "" {
+func (s *AssetService) CreateTag(ctx context.Context, tag *model.AssetTag) (*model.AssetTag, error) {
+	if tag == nil || tag.Name == "" {
 		return nil, errors.New("tag name is required")
 	}
 
-	tag := &model.AssetTag{Name: name}
-
 	// 调用 Store 落库
-	err := s.store.CreateTag(ctx, tag)
-	if err != nil {
+	if err := s.store.CreateTag(ctx, tag); err != nil {
 		return nil, err
 	}
 
@@ -43,8 +40,13 @@ func (s *AssetService) CreateTag(ctx context.Context, name string) (*model.Asset
 }
 
 // * 获取标签列表
-func (s *AssetService) ListTags(ctx context.Context) ([]model.AssetTag, error) {
-	return s.store.ListTags(ctx)
+func (s *AssetService) ListTags(ctx context.Context, locale string) ([]model.AssetTag, error) {
+	return s.store.ListTags(ctx, locale)
+}
+
+// * 获取标签详情
+func (s *AssetService) GetTagByID(ctx context.Context, id int, locale string) (*model.AssetTag, error) {
+	return s.store.GetTagByID(ctx, id, locale)
 }
 
 // * 删除标签
@@ -60,13 +62,11 @@ func (s *AssetService) DeleteTag(ctx context.Context, id int) error {
 }
 
 // * 更新标签
-func (s *AssetService) UpdateTag(ctx context.Context, id int, name string) (*model.AssetTag, error) {
-	if name == "" {
+func (s *AssetService) UpdateTag(ctx context.Context, tag *model.AssetTag) (*model.AssetTag, error) {
+	if tag == nil || tag.Name == "" {
 		return nil, errors.New("tag name is required")
 	}
-	tag := &model.AssetTag{ID: id, Name: name}
-	err := s.store.UpdateTag(ctx, tag)
-	if err != nil {
+	if err := s.store.UpdateTag(ctx, tag); err != nil {
 		return nil, err
 	}
 	return tag, nil
@@ -97,20 +97,29 @@ func (s *AssetService) CreateAsset(ctx context.Context, asset *model.DesignAsset
 }
 
 // * 获取素材列表
-func (s *AssetService) ListAssets(ctx context.Context, tagIDs []int, assetType, keyword string, page, size int) ([]model.DesignAsset, int, error) {
+func (s *AssetService) ListAssets(ctx context.Context, tagIDs []int, assetType, keyword, locale string, page, size int) ([]model.DesignAsset, int, error) {
 	if page < 1 {
 		page = 1
 	}
 	if size < 1 || size > 100 {
 		size = 20
 	}
-	return s.store.ListAssets(ctx, tagIDs, assetType, keyword, page, size)
+
+	return s.store.ListAssets(ctx, tagIDs, assetType, keyword, locale, page, size)
+}
+
+// * 获取素材详情
+func (s *AssetService) GetAssetByID(ctx context.Context, id int, locale string) (*model.DesignAsset, error) {
+	if locale == "" {
+		locale = "zh"
+	}
+	return s.store.GetAssetByID(ctx, id, locale)
 }
 
 // * 删除素材
 func (s *AssetService) DeleteAsset(ctx context.Context, id int) error {
 	// 先查出来获取文件路径
-	asset, err := s.store.GetAsset(ctx, id)
+	asset, err := s.GetAssetByID(ctx, id, "")
 	if err != nil {
 		return err
 	}

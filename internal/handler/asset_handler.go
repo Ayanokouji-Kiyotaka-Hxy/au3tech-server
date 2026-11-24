@@ -26,12 +26,14 @@ func NewAssetHandler(svc *service.AssetService) *AssetHandler {
 func (h *AssetHandler) Register(mux *http.ServeMux) {
 	// * 标签
 	mux.HandleFunc("GET /api/assets/tags", h.listTags)
+	mux.HandleFunc("GET /api/assets/tags/{id}", h.getTagByID)
 	mux.HandleFunc("POST /api/assets/tags", middleware.RequireAdmin(h.createTag))
 	mux.HandleFunc("DELETE /api/assets/tags/{id}", middleware.RequireAdmin(h.deleteTag))
 	mux.HandleFunc("PUT /api/assets/tags/{id}", middleware.RequireAdmin(h.updateTag))
 
 	// * 素材
 	mux.HandleFunc("GET /api/assets", h.listAssets)
+	mux.HandleFunc("GET /api/assets/{id}", h.getAssetByID)
 	mux.HandleFunc("POST /api/assets", middleware.RequireAdmin(h.createAsset))
 	mux.HandleFunc("DELETE /api/assets/{id}", middleware.RequireAdmin(h.deleteAsset))
 	mux.HandleFunc("PUT /api/assets/{id}", middleware.RequireAdmin(h.updateAsset))
@@ -39,20 +41,15 @@ func (h *AssetHandler) Register(mux *http.ServeMux) {
 
 // ! ----- 标签 handler -----
 
-// ? 创建标签请求结构体
-type CreateTagRequest struct {
-	Name string `json:"name"`
-}
-
 // * 创建标签
 func (h *AssetHandler) createTag(w http.ResponseWriter, r *http.Request) {
-	var req CreateTagRequest
+	var req model.AssetTag
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.Error(w, http.StatusBadRequest, "invalid JSON body")
 		return
 	}
 
-	tag, err := h.svc.CreateTag(r.Context(), req.Name)
+	tag, err := h.svc.CreateTag(r.Context(), &req)
 	if err != nil {
 		if errors.Is(err, store.ErrDuplicate) {
 			response.Error(w, http.StatusConflict, "tag name already exists in this mode")
@@ -67,7 +64,8 @@ func (h *AssetHandler) createTag(w http.ResponseWriter, r *http.Request) {
 
 // * 获取标签列表
 func (h *AssetHandler) listTags(w http.ResponseWriter, r *http.Request) {
-	tags, err := h.svc.ListTags(r.Context())
+	locale := r.URL.Query().Get("locale")
+	tags, err := h.svc.ListTags(r.Context(), locale)
 	if err != nil {
 		slog.Error("failed to list tags", "error", err)
 		response.Error(w, http.StatusInternalServerError, "internal server error")
@@ -75,6 +73,23 @@ func (h *AssetHandler) listTags(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.JSON(w, http.StatusOK, tags)
+}
+
+// * 获取标签详情
+func (h *AssetHandler) getTagByID(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	locale := r.URL.Query().Get("locale")
+
+	tag, err := h.svc.GetTagByID(r.Context(), id, locale)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "tag not found")
+			return
+		}
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	response.JSON(w, http.StatusOK, tag)
 }
 
 // * 删除标签
@@ -101,13 +116,14 @@ func (h *AssetHandler) deleteTag(w http.ResponseWriter, r *http.Request) {
 // * 更新标签
 func (h *AssetHandler) updateTag(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
-	var req CreateTagRequest
+	var req model.AssetTag
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.Error(w, http.StatusBadRequest, "invalid JSON body")
 		return
 	}
+	req.ID = id // 以路径上的 id 为准
 
-	tag, err := h.svc.UpdateTag(r.Context(), id, req.Name)
+	tag, err := h.svc.UpdateTag(r.Context(), &req)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			response.Error(w, http.StatusNotFound, "tag not found")
@@ -186,7 +202,9 @@ func (h *AssetHandler) listAssets(w http.ResponseWriter, r *http.Request) {
 	page, _ := strconv.Atoi(q.Get("page"))
 	size, _ := strconv.Atoi(q.Get("size"))
 
-	assets, total, err := h.svc.ListAssets(r.Context(), tagIDs, assetType, keyword, page, size)
+	locale := q.Get("locale")
+
+	assets, total, err := h.svc.ListAssets(r.Context(), tagIDs, assetType, keyword, locale, page, size)
 	if err != nil {
 		slog.Error("failed to list assets", "error", err)
 		response.Error(w, http.StatusInternalServerError, "internal error")
@@ -211,6 +229,23 @@ func (h *AssetHandler) listAssets(w http.ResponseWriter, r *http.Request) {
 			Size:  size,
 		},
 	)
+}
+
+// * 获取素材详情
+func (h *AssetHandler) getAssetByID(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	locale := r.URL.Query().Get("locale")
+
+	asset, err := h.svc.GetAssetByID(r.Context(), id, locale)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "asset not found")
+			return
+		}
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	response.JSON(w, http.StatusOK, asset)
 }
 
 // * 删除素材
