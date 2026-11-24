@@ -23,14 +23,23 @@ type MaterialCategory struct {
 
 // ! ----- 材料特性 material_features -----
 type MaterialFeature struct {
-	ID        int     `json:"id"`
-	Slug      *string `json:"slug"`
-	IconRef   *string `json:"iconRef"`
-	DetailURL *string `json:"detailUrl"`
-	SortOrder int     `json:"sortOrder"`
+	ID        int       `json:"id"`
+	Content   string    `json:"content"`
+	IconURL   *string   `json:"iconUrl"`
+	DetailURL *string   `json:"detailUrl"`
+	SortOrder int       `json:"sortOrder"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 
-	Name        string `json:"name"`        // locale 获取
-	Description string `json:"description"` // locale 获取
+	Locale      []string               `json:"locale" gorm:"-"`
+	I18n        map[string]FeatureI18n `json:"i18n" gorm:"-"`
+	Description *string                `json:"description" gorm:"-"`
+}
+
+// ! ----- 材料特性多语言内容 -----
+type FeatureI18n struct {
+	Content     string  `json:"content"`
+	Description *string `json:"description"`
 }
 
 // ! ----- 材料实体 materials -----

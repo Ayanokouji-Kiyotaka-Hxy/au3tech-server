@@ -21,18 +21,47 @@ func NewFeatureService(s store.FeatureStore) *FeatureService {
 }
 
 // * 获取特性列表
-func (s *FeatureService) ListFeatures(ctx context.Context, locale string) ([]model.MaterialFeature, error) {
-	if locale == "" {
-		locale = "zh"
+func (s *FeatureService) ListFeatures(ctx context.Context, keyword string, locale string, page, size int) ([]model.MaterialFeature, int, error) {
+	if page < 1 {
+		page = 1
 	}
-	features, err := s.store.ListFeatures(ctx, locale)
+	if size < 1 || size > 100 {
+		size = 100
+	}
+	return s.store.ListFeatures(ctx, keyword, locale, page, size)
+}
+
+// * 获取特性详情
+func (s *FeatureService) GetFeatureByID(ctx context.Context, id int, locale string) (*model.MaterialFeature, error) {
+	return s.store.GetFeatureByID(ctx, id, locale)
+}
+
+// * 创建特性
+func (s *FeatureService) CreateFeature(ctx context.Context, f *model.MaterialFeature) error {
+	if f.Content == "" {
+		return errors.New("content is required")
+	}
+	return s.store.CreateFeature(ctx, f)
+}
+
+// * 更新特性
+func (s *FeatureService) UpdateFeature(ctx context.Context, f *model.MaterialFeature) error {
+	if f.Content == "" {
+		return errors.New("content is required")
+	}
+	return s.store.UpdateFeature(ctx, f)
+}
+
+// * 删除特性
+func (s *FeatureService) DeleteFeature(ctx context.Context, id int) error {
+	ok, err := s.store.DeleteFeature(ctx, id)
 	if err != nil {
-		return nil, err
+		return err
 	}
-
-	// TODO 回退策略：如果选了 en 但查出来名字是空的，我们可以发起一次默认语言查询去补齐
-
-	return features, nil
+	if !ok {
+		return store.ErrNotFound
+	}
+	return nil
 }
 
 // ! ----- 材料 -----

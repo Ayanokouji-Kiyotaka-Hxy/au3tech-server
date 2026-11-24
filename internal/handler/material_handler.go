@@ -37,6 +37,10 @@ func (h *MaterialHandler) Register(mux *http.ServeMux) {
 
 	// 特性
 	mux.HandleFunc("GET /api/materials/features", h.listFeatures)
+	mux.HandleFunc("GET /api/materials/features/{id}", h.getFeatureDetail)
+	mux.HandleFunc("POST /api/materials/features", middleware.RequireAdmin(h.createFeature))
+	mux.HandleFunc("PUT /api/materials/features/{id}", middleware.RequireAdmin(h.updateFeature))
+	mux.HandleFunc("DELETE /api/materials/features/{id}", middleware.RequireAdmin(h.deleteFeature))
 
 	// 材料
 	mux.HandleFunc("POST /api/materials", middleware.RequireAdmin(h.createMaterial))
@@ -162,14 +166,105 @@ func (h *MaterialHandler) getCategoryTree(w http.ResponseWriter, r *http.Request
 
 // * 获取特性列表
 func (h *MaterialHandler) listFeatures(w http.ResponseWriter, r *http.Request) {
-	locale := r.URL.Query().Get("locale")
-	features, err := h.featureSvc.ListFeatures(r.Context(), locale)
+	q := r.URL.Query()
+	keyword := q.Get("keyword")
+	locale := q.Get("locale") // 解析 locale 参数
+	page, _ := strconv.Atoi(q.Get("page"))
+	size, _ := strconv.Atoi(q.Get("size"))
+
+	features, total, err := h.featureSvc.ListFeatures(r.Context(), keyword, locale, page, size)
 	if err != nil {
 		slog.Error("failed to list features", "error", err)
-		response.Error(w, http.StatusInternalServerError, "internal server error")
+		response.Error(w, http.StatusInternalServerError, "internal error")
 		return
 	}
-	response.JSON(w, http.StatusOK, features)
+
+	if page < 1 {
+		page = 1
+	}
+	if size < 1 || size > 100 {
+		size = 100
+	}
+
+	response.JSON(w, http.StatusOK, map[string]interface{}{
+		"data":  features,
+		"total": total,
+		"page":  page,
+		"size":  size,
+	})
+}
+
+// * 获取特性详情
+func (h *MaterialHandler) getFeatureDetail(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	locale := r.URL.Query().Get("locale")
+
+	feature, err := h.featureSvc.GetFeatureByID(r.Context(), id, locale)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "feature not found")
+			return
+		}
+		slog.Error("failed to get feature", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	response.JSON(w, http.StatusOK, feature)
+}
+
+// * 创建特性
+func (h *MaterialHandler) createFeature(w http.ResponseWriter, r *http.Request) {
+	var f model.MaterialFeature
+	if err := json.NewDecoder(r.Body).Decode(&f); err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+
+	if err := h.featureSvc.CreateFeature(r.Context(), &f); err != nil {
+		slog.Error("failed to create feature", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	response.JSON(w, http.StatusCreated, f)
+}
+
+// * 更新特性
+func (h *MaterialHandler) updateFeature(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+
+	var f model.MaterialFeature
+	if err := json.NewDecoder(r.Body).Decode(&f); err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	f.ID = id
+
+	if err := h.featureSvc.UpdateFeature(r.Context(), &f); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "feature not found")
+			return
+		}
+		slog.Error("failed to update feature", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	response.JSON(w, http.StatusOK, f)
+}
+
+// * 删除特性
+func (h *MaterialHandler) deleteFeature(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+
+	if err := h.featureSvc.DeleteFeature(r.Context(), id); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "feature not found")
+			return
+		}
+		slog.Error("failed to delete feature", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // ! ----- 材料 -----
