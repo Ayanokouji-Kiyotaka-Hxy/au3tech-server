@@ -20,36 +20,36 @@ html[data-theme='light'] {
   --color-text-placeholder: #9ca3af;
   --color-text-disabled: #d1d5db;
 
-  // 背景
-  --color-bg-page: #f5f7fa;
-  --color-bg-container: #ffffff;
+  // 背景：页面用柔和中性灰，容器用微白而非纯白，避免整屏大面积高亮
+  --color-bg-page: #eceff3;
+  --color-bg-container: #fcfcfd;
   --color-bg-elevated: #ffffff;
-  --color-bg-hover: #f3f4f6;
+  --color-bg-hover: #f1f4f7;
   --color-bg-mask: rgba(0, 0, 0, 0.45);
 
-  // 边框
-  --color-border: #e5e7eb;
-  --color-border-light: #f0f2f5;
-  --color-border-dark: #d1d5db;
+  // 边框：底色变深后略加强，保持层次不被灰底吞掉
+  --color-border: #e1e5eb;
+  --color-border-light: #ebeff4;
+  --color-border-dark: #ccd3dc;
 
-  // 侧边栏（日间白底淡色）
-  --sidebar-bg: #ffffff;
+  // 侧边栏（日间接近容器色的淡色）
+  --sidebar-bg: #fafbfc;
   --sidebar-text: #4b5563;
   --sidebar-text-active: #4a90e2;
   --sidebar-bg-active: #e8f2fc;
-  --sidebar-border: #e5e7eb;
+  --sidebar-border: #e4e8ee;
 
   // 顶部导航
-  --navbar-bg: #ffffff;
-  --navbar-border: #e5e7eb;
+  --navbar-bg: #fafbfc;
+  --navbar-border: #e4e8ee;
 
   // 登录页渐变
-  --login-gradient: linear-gradient(135deg, #e8f2fc 0%, #f5f7fa 50%, #eef1f6 100%);
+  --login-gradient: linear-gradient(135deg, #e6f0fa 0%, #eceff3 50%, #e6eaf0 100%);
 
-  // 阴影
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.06);
-  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.1);
+  // 阴影：稍微加强，靠投影而非亮度差区分卡片，减少“亮白刺眼”
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-md: 0 4px 12px rgba(16, 24, 40, 0.08);
+  --shadow-lg: 0 12px 32px rgba(16, 24, 40, 0.12);
 }
 
 // 夜间
