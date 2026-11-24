@@ -1,7 +1,245 @@
-<script setup lang="ts"></script>
+<script setup lang="ts">
+import { materialsApi } from '@/api';
+import {
+  ProTable,
+  FormDialog,
+  UploadButton,
+  type ProTableColumn,
+  type SearchField,
+  type FormField,
+} from '@/components';
+import { getDictLabel } from '@/constants/dict';
+import type { MaterialFeature, MaterialFeaturePayload } from '@/types';
+import { formatTime } from '@/utils/tools';
+import { Delete, Edit, Plus, Setting } from '@element-plus/icons-vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { computed, useTemplateRef } from 'vue';
+import { useRouter } from 'vue-router';
+
+const router = useRouter();
+
+// ! ----- ProTable配置 -----
+//#region
+const proTableRef = useTemplateRef('proTableRef');
+
+const columns: ProTableColumn<MaterialFeature>[] = [
+  { type: 'index', label: '#', width: 60, align: 'center' },
+  { prop: 'iconUrl', label: '图标', width: 80, align: 'center', slot: 'icon' },
+  { prop: 'content', label: '内容', minWidth: 200, showOverflowTooltip: true },
+  { prop: 'description', label: '描述', minWidth: 200, slot: 'description' },
+  { prop: 'locale', label: '国际化', width: 200, slot: 'locale' },
+  {
+    prop: 'detailUrl',
+    label: '详情链接',
+    width: 160,
+    showOverflowTooltip: true,
+    slot: 'detailUrl',
+  },
+  { prop: 'createdAt', label: '创建时间', width: 160, formatter: (r) => formatTime(r.createdAt) },
+  { prop: 'updatedAt', label: '更新时间', width: 160, formatter: (r) => formatTime(r.updatedAt) },
+  { label: '操作', width: 300, fixed: 'right', align: 'center', slot: 'actions' },
+];
+
+const searchFields: SearchField[] = [
+  { prop: 'keyword', label: '关键词', type: 'input' },
+  { prop: 'locale', label: '语言', type: 'select', dictType: 'locale' },
+];
+//#endregion
+
+// ! ----- 表单 -----
+//#region
+const dialogRef = useTemplateRef('dialogRef');
+const fields: FormField[] = [
+  {
+    prop: 'content',
+    label: '内容',
+    rules: [
+      { required: true, message: '请输入特性内容', trigger: 'blur' },
+      { max: 100, message: '不超过 100 个字符', trigger: 'blur' },
+    ],
+  },
+  {
+    prop: 'iconUrl',
+    label: '图标',
+    type: 'slot',
+    slot: 'field-iconUrl',
+  },
+  {
+    prop: 'detailUrl',
+    label: '详情链接',
+    placeholder: '可选，填 URL 或站内路径',
+    maxlength: 500,
+  },
+  {
+    prop: 'sortOrder',
+    label: '排序值',
+    type: 'number',
+    min: 0,
+    defaultValue: 0,
+    placeholder: '数值越小越靠前',
+  },
+];
+//#endregion
+
+// ! ----- 提交处理 -----
+//#region
+const openCreate = () => {
+  dialogRef.value?.open('create');
+};
+
+const openEdit = (row: MaterialFeature) => {
+  dialogRef.value?.open('edit', row);
+};
+
+const onSubmit = async (
+  data: MaterialFeaturePayload,
+  ctx: { mode: 'create' | 'edit'; original?: MaterialFeature },
+) => {
+  const payload: MaterialFeaturePayload = {
+    content: (data.content || '').trim(),
+    iconUrl: data.iconUrl || null,
+    detailUrl: data.detailUrl || null,
+    sortOrder: Number(data.sortOrder) || 0,
+  };
+
+  if (ctx.mode === 'create') await materialsApi.createFeature(payload);
+  else if (ctx.original) await materialsApi.updateFeature(ctx.original.id, payload);
+
+  await proTableRef.value?.refresh();
+};
+
+const goI18n = (row: MaterialFeature) => {
+  router.push({ name: 'MaterialFeatureI18n', params: { id: row.id } });
+};
+//#endregion
+
+// ! ----- 删除 -----
+//#region
+const onDelete = async (row: MaterialFeature) => {
+  try {
+    await ElMessageBox.confirm(`确认删除特性 [${row.content}] ?`, '删除确认', {
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      type: 'warning',
+    });
+  } catch {
+    return;
+  }
+
+  await materialsApi.deleteFeature(row.id);
+  ElMessage.success('删除成功');
+  await proTableRef.value?.reload();
+};
+//#endregion
+
+const localeLabel = computed(() => (v: string) => getDictLabel('locale', v, v));
+</script>
 
 <template>
-  <div></div>
+  <div class="features-page">
+    <pro-table
+      ref="proTableRef"
+      :columns="columns"
+      :request="materialsApi.listFeatures"
+      :search-fields="searchFields"
+    >
+      <template #toolbar>
+        <el-button type="primary" :icon="Plus" @click="openCreate">新建特性</el-button>
+      </template>
+
+      <!-- 图标列 -->
+      <template #col-icon="{ row }">
+        <el-image
+          v-if="row.iconUrl"
+          :src="row.iconUrl"
+          :preview-src="[row.iconUrl]"
+          fit="contain"
+          class="icon-img"
+          preview-teleported
+          hide-on-click-modal
+        />
+        <span v-else class="placeholder">-</span>
+      </template>
+
+      <!-- 描述列 -->
+      <template #col-description="{ row }">
+        <span v-if="row.description" class="desc">{{ row.description }}</span>
+        <span v-else class="placeholder">—</span>
+      </template>
+
+      <!-- 国际化列 -->
+      <template #col-locale="{ row }">
+        <el-space v-if="row.locale && row.locale.length > 0" :size="4" wrap>
+          <el-tag v-for="loc in row.locale" :key="loc" size="small" effect="plain" type="primary">
+            {{ localeLabel(loc) }}
+          </el-tag>
+        </el-space>
+        <span v-else class="placeholder">仅主内容</span>
+      </template>
+
+      <!-- 详情链接列 -->
+      <template #col-detail="{ row }">
+        <el-link
+          v-if="row.detailUrl"
+          :href="row.detailUrl"
+          target="_blank"
+          type="primary"
+          :underline="false"
+        >
+          {{ row.detailUrl }}
+        </el-link>
+        <span v-else class="placeholder">-</span>
+      </template>
+
+      <!-- 操作列 -->
+      <template #col-actions="{ row }">
+        <el-button text type="primary" :icon="Setting" @click="goI18n(row)">国际化</el-button>
+        <el-button text type="primary" :icon="Edit" @click="openEdit(row)">编辑</el-button>
+        <el-button text type="danger" :icon="Delete" @click="onDelete(row)">删除</el-button>
+      </template>
+    </pro-table>
+
+    <form-dialog
+      ref="dialogRef"
+      title="特性"
+      :fields="fields"
+      :submit-handler="onSubmit"
+      width="680px"
+    >
+      <template #field-iconUrl="{ model }">
+        <upload-button v-model="model.iconUrl" :size="120" />
+        <div class="field-tip">可选，建议 100×100 透明背景</div>
+      </template>
+    </form-dialog>
+  </div>
 </template>
 
-<style lang="less" scoped></style>
+<style lang="less" scoped>
+.features-page {
+  .icon-img {
+    width: 44px;
+    height: 44px;
+    border-radius: @border-radius-base;
+    display: block;
+  }
+
+  .desc {
+    color: var(--color-text-regular);
+    font-size: @font-size-sm;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .placeholder {
+    color: var(--color-text-placeholder);
+    font-size: @font-size-sm;
+  }
+
+  .field-tip {
+    width: 100%;
+    margin-top: @spacing-xs;
+    font-size: @font-size-xs;
+    color: var(--color-text-placeholder);
+  }
+}
+</style>

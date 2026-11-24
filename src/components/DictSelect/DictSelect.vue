@@ -42,7 +42,7 @@ const onChange = (v: string | number | Array<string | number> | null) => {
 <template>
   <el-select
     v-model="innerValue"
-    placeholder="placeholder"
+    :placeholder="placeholder"
     :clearable="clearable"
     :disabled="disabled"
     :multiple="multiple"

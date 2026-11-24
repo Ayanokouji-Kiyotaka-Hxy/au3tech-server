@@ -65,6 +65,13 @@ export const asyncRoutes: RouteRecordRaw[] = [
             name: 'MaterialFeatures',
             component: () => import('@/views/materials/features/index.vue'),
             meta: { title: '材料特性', icon: 'CollectionTag' },
+            children: [],
+          },
+          {
+            path: 'features/:id/i18n',
+            name: 'MaterialFeatureI18n',
+            component: () => import('@/views/materials/features/i18n.vue'),
+            meta: { title: '特性国际化', hidden: true },
           },
           {
             path: 'detail/:id',

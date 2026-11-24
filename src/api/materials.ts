@@ -6,6 +6,7 @@ import type {
   MaterialCategory,
   MaterialCategoryPayload,
   MaterialFeature,
+  MaterialFeaturePayload,
   MaterialPayload,
   MaterialQuery,
   MaterialScheme,
@@ -32,7 +33,23 @@ export function deleteCategory(id: number) {
 
 // ---------- 特性（只读，CRUD 属 B7 可裁剪） ----------
 export function listFeatures(params?: FeatureQuery) {
-  return http.get<MaterialFeature[]>('/materials/features', params);
+  return http.get<PageResult<MaterialFeature>>('/materials/features', params);
+}
+
+export function getFeature(id: number) {
+  return http.get<MaterialFeature>(`/materials/features/${id}`);
+}
+
+export function createFeature(data: MaterialFeaturePayload) {
+  return http.post<MaterialFeature>('/materials/features', data);
+}
+
+export function updateFeature(id: number, data: MaterialFeaturePayload) {
+  return http.put<MaterialFeature>(`/materials/features/${id}`, data);
+}
+
+export function deleteFeature(id: number) {
+  return http.delete<void>(`/materials/features/${id}`);
 }
 
 // ---------- 材料 ----------

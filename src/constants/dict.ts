@@ -22,7 +22,11 @@ const LOCAL_DICT: Record<DictType, DictItem[]> = {
   /** 语言；文档假设 zh 主、en 可选 */
   locale: [
     { label: '中文', value: 'zh', tagType: 'primary' },
-    { label: 'English', value: 'en', tagType: 'info' },
+    { label: '英文', value: 'en', tagType: 'info' },
+    { label: '日文', value: 'ja', tagType: 'success' },
+    { label: '韩文', value: 'ko', tagType: 'warning' },
+    { label: '法文', value: 'fr', tagType: 'danger' },
+    { label: '德文', value: 'de', tagType: 'info' },
   ],
 
   /** 素材类型（待对齐：后端 GET /api/assets 的 type 字段取值未在文档中列出） */

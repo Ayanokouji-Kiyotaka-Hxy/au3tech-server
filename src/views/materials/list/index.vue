@@ -75,9 +75,9 @@ const loadCategories = async () => {
 
 const loadFeatures = async () => {
   try {
-    featureList.value = await materialsApi.listFeatures();
+    featureList.value = (await materialsApi.listFeatures({ size: 1_000 })).data;
     const m = new Map<number, string>();
-    for (const f of featureList.value) m.set(f.id, f.name);
+    for (const f of featureList.value) m.set(f.id, f.content);
     featureMap.value = m;
   } catch {
     featureList.value = [];
@@ -350,7 +350,7 @@ onMounted(() => {
           placeholder="选择特性标签"
           style="width: 100%"
         >
-          <el-option v-for="f in featureList" :key="f.id" :label="f.name" :value="f.id" />
+          <el-option v-for="f in featureList" :key="f.id" :label="f.content" :value="f.id" />
         </el-select>
       </template>
 

@@ -26,12 +26,30 @@ export interface MaterialCategoryPayload {
 /** 材料特性：GET /api/materials/features */
 export interface MaterialFeature {
   id: number;
-  slug: string;
-  iconRef: string;
+  content: string;
+  iconUrl: string;
   detailUrl: string;
   sortOrder: number;
-  name: string;
+  createdAt: string;
+  updatedAt: string;
   description: string;
+  locale: string[];
+  i18n: Record<string, FeatureI18n> | null;
+}
+
+/** 材料特性创建/更新请求 */
+export interface MaterialFeaturePayload {
+  content: string;
+  iconUrl: string | null;
+  detailUrl: string | null;
+  sortOrder: number;
+  i18n?: Record<string, FeatureI18n> | null; // 国际化页
+}
+
+/** 材料特性多语言 */
+export interface FeatureI18n {
+  content: string;
+  description: string | null;
 }
 
 /** 工艺方案（paramsList 为参数列表，结构由后端定义） */
@@ -100,6 +118,7 @@ export interface CategoryTreeQuery {
 }
 
 /** 特性列表查询（无分页） */
-export interface FeatureQuery {
+export interface FeatureQuery extends PageQuery {
+  keyword?: string;
   locale?: string;
 }

@@ -39,9 +39,9 @@ async function loadCategories() {
 
 async function loadFeatures() {
   try {
-    const list = await materialsApi.listFeatures();
+    const list = (await materialsApi.listFeatures({ size: 1_000 })).data;
     const m = new Map<number, string>();
-    for (const f of list) m.set(f.id, f.name);
+    for (const f of list) m.set(f.id, f.content);
     featureMap.value = m;
   } catch {
     /* 静默 */
