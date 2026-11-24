@@ -4,6 +4,11 @@ html[data-theme='dark'] {
   --el-color-primary: var(--color-primary);
   --el-color-primary-light-3: var(--color-primary-hover);
   --el-color-primary-light-5: var(--color-primary-hover);
+  --el-color-primary-light-7: color-mix(
+    in srgb,
+    var(--color-primary) 30%,
+    var(--color-bg-container)
+  );
   --el-color-primary-light-8: var(--color-primary-light);
   --el-color-primary-light-9: var(--color-primary-light);
   --el-color-primary-dark-2: var(--color-primary-active);
@@ -13,6 +18,135 @@ html[data-theme='dark'] {
   --el-color-danger: var(--color-danger);
   --el-color-error: var(--color-danger);
   --el-color-info: var(--color-info);
+
+  // 语义色阶：Element Plus 默认是固定浅底，深色下 el-tag / el-alert / el-message /
+  // plain 按钮等会出现刺眼的浅色块，这里按「语义色 + 容器底色」混合，主题自动适配
+  --el-color-success-light-3: color-mix(
+    in srgb,
+    var(--color-success) 70%,
+    var(--color-bg-container)
+  );
+  --el-color-success-light-5: color-mix(
+    in srgb,
+    var(--color-success) 50%,
+    var(--color-bg-container)
+  );
+  --el-color-success-light-7: color-mix(
+    in srgb,
+    var(--color-success) 30%,
+    var(--color-bg-container)
+  );
+  --el-color-success-light-8: color-mix(
+    in srgb,
+    var(--color-success) 20%,
+    var(--color-bg-container)
+  );
+  --el-color-success-light-9: color-mix(
+    in srgb,
+    var(--color-success) 10%,
+    var(--color-bg-container)
+  );
+  --el-color-success-dark-2: color-mix(
+    in srgb,
+    var(--color-success) 80%,
+    var(--color-text-primary)
+  );
+
+  --el-color-warning-light-3: color-mix(
+    in srgb,
+    var(--color-warning) 70%,
+    var(--color-bg-container)
+  );
+  --el-color-warning-light-5: color-mix(
+    in srgb,
+    var(--color-warning) 50%,
+    var(--color-bg-container)
+  );
+  --el-color-warning-light-7: color-mix(
+    in srgb,
+    var(--color-warning) 30%,
+    var(--color-bg-container)
+  );
+  --el-color-warning-light-8: color-mix(
+    in srgb,
+    var(--color-warning) 20%,
+    var(--color-bg-container)
+  );
+  --el-color-warning-light-9: color-mix(
+    in srgb,
+    var(--color-warning) 10%,
+    var(--color-bg-container)
+  );
+  --el-color-warning-dark-2: color-mix(
+    in srgb,
+    var(--color-warning) 80%,
+    var(--color-text-primary)
+  );
+
+  --el-color-danger-light-3: color-mix(
+    in srgb,
+    var(--color-danger) 70%,
+    var(--color-bg-container)
+  );
+  --el-color-danger-light-5: color-mix(
+    in srgb,
+    var(--color-danger) 50%,
+    var(--color-bg-container)
+  );
+  --el-color-danger-light-7: color-mix(
+    in srgb,
+    var(--color-danger) 30%,
+    var(--color-bg-container)
+  );
+  --el-color-danger-light-8: color-mix(
+    in srgb,
+    var(--color-danger) 20%,
+    var(--color-bg-container)
+  );
+  --el-color-danger-light-9: color-mix(
+    in srgb,
+    var(--color-danger) 10%,
+    var(--color-bg-container)
+  );
+  --el-color-danger-dark-2: color-mix(
+    in srgb,
+    var(--color-danger) 80%,
+    var(--color-text-primary)
+  );
+
+  --el-color-error-light-3: var(--el-color-danger-light-3);
+  --el-color-error-light-5: var(--el-color-danger-light-5);
+  --el-color-error-light-7: var(--el-color-danger-light-7);
+  --el-color-error-light-8: var(--el-color-danger-light-8);
+  --el-color-error-light-9: var(--el-color-danger-light-9);
+  --el-color-error-dark-2: var(--el-color-danger-dark-2);
+
+  --el-color-info-light-3: color-mix(
+    in srgb,
+    var(--color-info) 70%,
+    var(--color-bg-container)
+  );
+  --el-color-info-light-5: color-mix(
+    in srgb,
+    var(--color-info) 50%,
+    var(--color-bg-container)
+  );
+  --el-color-info-light-7: color-mix(
+    in srgb,
+    var(--color-info) 30%,
+    var(--color-bg-container)
+  );
+  --el-color-info-light-8: color-mix(
+    in srgb,
+    var(--color-info) 20%,
+    var(--color-bg-container)
+  );
+  --el-color-info-light-9: color-mix(
+    in srgb,
+    var(--color-info) 10%,
+    var(--color-bg-container)
+  );
+  --el-color-info-dark-2: color-mix(in srgb, var(--color-info) 80%, var(--color-text-primary));
 
   --el-text-color-primary: var(--color-text-primary);
   --el-text-color-regular: var(--color-text-regular);
@@ -29,21 +163,46 @@ html[data-theme='dark'] {
   --el-border-color-lighter: var(--color-border-light);
   --el-border-color-extra-light: var(--color-border-light);
   --el-border-color-dark: var(--color-border-dark);
+  --el-border-color-darker: var(--color-border-dark);
 
   --el-fill-color-blank: var(--color-bg-container);
   --el-fill-color-light: var(--color-bg-hover);
   --el-fill-color-lighter: var(--color-bg-hover);
   --el-fill-color-extra-light: var(--color-bg-hover);
+  // 分页 is-background、骨架屏、日期面板边框等依赖这一组填充色
+  --el-fill-color: var(--color-bg-hover);
+  --el-fill-color-dark: var(--color-border);
+  --el-fill-color-darker: var(--color-border-dark);
 
   --el-mask-color: var(--color-bg-mask);
   --el-box-shadow-light: var(--shadow-sm);
   --el-box-shadow: var(--shadow-md);
   --el-box-shadow-dark: var(--shadow-lg);
+  --el-box-shadow-lighter: var(--shadow-sm);
 
   --el-scrollbar-bg-color: var(--color-text-placeholder);
   --el-scrollbar-hover-bg-color: var(--color-text-regular);
   --el-scrollbar-opacity: 0.4;
   --el-scrollbar-hover-opacity: 0.7;
+}
+
+// element-plus/dist/index.css 把 :root 的 color-scheme 固定为 light，
+// 而官方 dark/css-vars.css 未引入（它的 html.dark 会覆盖自定义色板），这里单独补齐，
+// 让浏览器原生控件（滚动条、自动填充、日期面板等）跟随主题
+html[data-theme='light'] {
+  color-scheme: light;
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+// reset.less 中 body 的文字色是硬编码的 #303133，深色下所有靠继承取色的文本仍是黑色
+// （el-page-header 的返回文字、标题等），这里统一跟随主题
+html[data-theme='light'] body,
+html[data-theme='dark'] body {
+  color: var(--color-text-primary);
+  background-color: var(--color-bg-page);
 }
 
 // el-menu 折叠后弹出的 popup 挂载到 body，需要全局覆盖
@@ -73,4 +232,61 @@ html[data-theme='dark'] {
 .el-scrollbar__bar.is-vertical > div,
 .el-scrollbar__bar.is-horizontal > div {
   border-radius: 4px;
+}
+
+// 分页：el-pagination 自带的变量声明选择器权重与组件同级，
+// 后加载的 element-plus 样式会覆盖，这里用主题前缀提高权重
+html[data-theme='light'] .el-pagination,
+html[data-theme='dark'] .el-pagination {
+  --el-pagination-bg-color: transparent;
+  --el-pagination-button-bg-color: var(--color-bg-hover);
+  --el-pagination-button-color: var(--color-text-regular);
+  // 禁用态与普通页码需要区分开，其余组件的 --el-disabled-bg-color 不受影响
+  --el-pagination-button-disabled-bg-color: var(--color-bg-container);
+  --el-pagination-button-disabled-color: var(--color-text-disabled);
+  --el-disabled-bg-color: var(--color-bg-container);
+  --el-pagination-hover-color: var(--color-primary);
+
+  .el-pager li,
+  .btn-prev,
+  .btn-next {
+    transition:
+      background-color 0.2s,
+      color 0.2s;
+  }
+}
+
+// 页头：返回文字与标题没有独立颜色，默认继承祖先文本色，需显式绑定
+html[data-theme='light'] .el-page-header,
+html[data-theme='dark'] .el-page-header {
+  color: var(--color-text-regular);
+
+  .el-page-header__back,
+  .el-page-header__title,
+  .el-page-header__icon {
+    transition: color 0.2s;
+  }
+
+  .el-page-header__back:hover,
+  .el-page-header__back:hover .el-page-header__icon {
+    color: var(--color-primary);
+  }
+
+  .el-page-header__content {
+    color: var(--color-text-primary);
+  }
+}
+
+// 空状态插画是固定浅灰填充，深色下会发白，按容器底色重新做一组暗色渐变
+html[data-theme='dark'] .el-empty {
+  --el-empty-fill-color-0: var(--color-bg-container);
+  --el-empty-fill-color-1: #2a3140;
+  --el-empty-fill-color-2: #2c3343;
+  --el-empty-fill-color-3: #2e3545;
+  --el-empty-fill-color-4: #2f3646;
+  --el-empty-fill-color-5: #313847;
+  --el-empty-fill-color-6: #333a49;
+  --el-empty-fill-color-7: #353c4b;
+  --el-empty-fill-color-8: #373e4d;
+  --el-empty-fill-color-9: #3a4150;
 }
