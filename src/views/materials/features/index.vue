@@ -8,12 +8,11 @@ import {
   type SearchField,
   type FormField,
 } from '@/components';
-import { getDictLabel } from '@/constants/dict';
 import type { MaterialFeature, MaterialFeaturePayload } from '@/types';
-import { formatTime } from '@/utils/tools';
+import { formatTime, localeLabel } from '@/utils/tools';
 import { Delete, Edit, Plus, Setting } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { computed, useTemplateRef } from 'vue';
+import { useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
 const router = useRouter();
@@ -131,8 +130,6 @@ const onDelete = async (row: MaterialFeature) => {
   await proTableRef.value?.reload();
 };
 //#endregion
-
-const localeLabel = computed(() => (v: string) => getDictLabel('locale', v, v));
 </script>
 
 <template>
@@ -193,8 +190,8 @@ const localeLabel = computed(() => (v: string) => getDictLabel('locale', v, v));
 
       <!-- 操作列 -->
       <template #col-actions="{ row }">
-        <el-button text type="primary" :icon="Setting" @click="goI18n(row)">国际化</el-button>
         <el-button text type="primary" :icon="Edit" @click="openEdit(row)">编辑</el-button>
+        <el-button text type="primary" :icon="Setting" @click="goI18n(row)">国际化</el-button>
         <el-button text type="danger" :icon="Delete" @click="onDelete(row)">删除</el-button>
       </template>
     </pro-table>

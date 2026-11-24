@@ -8,9 +8,13 @@ import {
   type SearchField,
 } from '@/components';
 import type { AssetTag, AssetTagPayload } from '@/types';
-import { Delete, Edit, Plus } from '@element-plus/icons-vue';
+import { formatTime, localeLabel } from '@/utils/tools';
+import { Delete, Edit, Plus, Setting } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { useTemplateRef } from 'vue';
+import { useRouter } from 'vue-router';
+
+const router = useRouter();
 
 const proTableRef = useTemplateRef('proTableRef');
 const dialogRef = useTemplateRef('dialogRef');
@@ -20,15 +24,18 @@ const columns: ProTableColumn<AssetTag>[] = [
   { type: 'index', label: '#', width: 60, align: 'center' },
   { prop: 'id', label: 'ID', width: 100, align: 'center' },
   { prop: 'name', label: '标签名', minWidth: 200, showOverflowTooltip: true },
-  { label: '操作', width: 200, fixed: 'right', align: 'center', slot: 'actions' },
+  { prop: 'locale', label: '国际化', width: 160, slot: 'locale' },
+  { prop: 'createdAt', label: '创建时间', width: 160, formatter: (r) => formatTime(r.createdAt) },
+  { label: '操作', width: 300, fixed: 'right', align: 'center', slot: 'actions' },
 ];
 
 const searchFields: SearchField[] = [
   { prop: 'keyword', label: '关键词', type: 'input', placeholder: '标签名' },
+  { prop: 'locale', label: '语言', type: 'select', dictType: 'locale', width: 140 },
 ];
 
 const requestTags = async (params: { keyword?: string; page: number; size: number }) => {
-  const all = await assetsApi.listTags();
+  const all = await assetsApi.listTags(params);
   const kw = (params.keyword || '').trim().toLocaleLowerCase();
   const filtered = kw ? all.filter((t) => t.name.toLowerCase().includes(kw)) : all;
   const start = (params.page - 1) * params.size;
@@ -57,11 +64,9 @@ const onSubmit = async (
   ctx: { mode: 'create' | 'edit'; original?: AssetTag },
 ) => {
   const name = (data.name || '').trim();
-  if (ctx.mode === 'create') {
-    await assetsApi.createTag({ name });
-  } else if (ctx.original) {
-    await assetsApi.updateTag(ctx.original.id, { name });
-  }
+  if (ctx.mode === 'create') await assetsApi.createTag({ name });
+  else if (ctx.original) await assetsApi.updateTag(ctx.original.id, { name });
+
   await proTableRef.value?.refresh();
 };
 
@@ -88,6 +93,10 @@ const onDelete = async (row: AssetTag) => {
   ElMessage.success('删除成功');
   await proTableRef.value?.refresh();
 };
+
+const goI18n = (row: AssetTag) => {
+  router.push({ name: 'AssetTagI18n', params: { id: row.id } });
+};
 </script>
 
 <template>
@@ -102,8 +111,18 @@ const onDelete = async (row: AssetTag) => {
         <el-button type="primary" :icon="Plus" @click="openCreate">新建标签</el-button>
       </template>
 
+      <template #col-locale="{ row }">
+        <el-space v-if="row.locale && row.locale.length > 0" :size="4" wrap>
+          <el-tag v-for="loc in row.locale" :key="loc" size="small" effect="plain" type="primary">
+            {{ localeLabel(loc) }}
+          </el-tag>
+        </el-space>
+        <span v-else class="placeholder">仅主名称</span>
+      </template>
+
       <template #col-actions="{ row }">
         <el-button text type="primary" :icon="Edit" @click="openEdit(row)">编辑</el-button>
+        <el-button text type="warning" :icon="Setting" @click="goI18n(row)">国际化</el-button>
         <el-button text type="danger" :icon="Delete" @click="onDelete(row)">删除</el-button>
       </template>
     </pro-table>
@@ -122,5 +141,10 @@ const onDelete = async (row: AssetTag) => {
 .asset-tags-page {
   display: flex;
   flex-direction: column;
+
+  .placeholder {
+    color: var(--color-text-placeholder);
+    font-size: @font-size-sm;
+  }
 }
 </style>

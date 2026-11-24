@@ -40,6 +40,18 @@ export const asyncRoutes: RouteRecordRaw[] = [
             component: () => import('@/views/assets/tags/index.vue'),
             meta: { title: '素材标签', icon: 'Star' },
           },
+          {
+            path: 'list/:id/i18n',
+            name: 'AssetI18n',
+            component: () => import('@/views/assets/list/i18n.vue'),
+            meta: { title: '素材国际化', hidden: true },
+          },
+          {
+            path: 'tags/:id/i18n',
+            name: 'AssetTagI18n',
+            component: () => import('@/views/assets/tags/i18n.vue'),
+            meta: { title: '标签国际化', hidden: true },
+          },
         ],
       },
       {

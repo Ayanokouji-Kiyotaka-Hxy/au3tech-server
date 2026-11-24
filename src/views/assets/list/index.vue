@@ -10,11 +10,12 @@ import {
 import type { AssetTag, DesignAsset, DesignAssetPayload } from '@/types';
 import * as assetsApi from '@/api/assets';
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
-import { Delete, Edit, Plus, PriceTag } from '@element-plus/icons-vue';
+import { Delete, Edit, Plus, PriceTag, Setting } from '@element-plus/icons-vue';
 import FormDialog from '@/components/FormDialog/FormDialog.vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { formatSize, formatTime } from '@/utils/tools';
+import { formatSize, formatTime, localeLabel } from '@/utils/tools';
 import { useRouter } from 'vue-router';
+import JsonEditor from '@/components/JsonEditor/JsonEditor.vue';
 
 const router = useRouter();
 
@@ -40,34 +41,14 @@ const tagOptions = computed(() => tagList.value.map((t) => ({ label: t.name, val
 const proTableRef = useTemplateRef('proTableRef');
 const columns: ProTableColumn<DesignAsset>[] = [
   { type: 'index', label: '#', width: 60, align: 'center' },
-  {
-    prop: 'thumbnail',
-    label: '缩略图',
-    width: 90,
-    align: 'center',
-    slot: 'thumbnail',
-  },
+  { prop: 'thumbnail', label: '缩略图', width: 90, align: 'center', slot: 'thumbnail' },
   { prop: 'name', label: '名称', minWidth: 180, showOverflowTooltip: true },
-  {
-    prop: 'type',
-    label: '类型',
-    width: 100,
-    slot: 'type',
-  },
-  {
-    prop: 'size',
-    label: '大小',
-    width: 100,
-    formatter: (r) => (r.size > 0 ? formatSize(r.size) : '—'),
-  },
-  {
-    prop: 'tagIds',
-    label: '标签',
-    minWidth: 200,
-    slot: 'tags',
-  },
+  { prop: 'type', label: '类型', width: 100, slot: 'type' },
+  { prop: 'size', label: '大小', width: 100, formatter: (r) => formatSize(r.size) },
+  { prop: 'tagIds', label: '标签', minWidth: 200, slot: 'tags' },
+  { prop: 'locale', label: '国际化', width: 160, slot: 'locale' },
   { prop: 'createdAt', label: '创建时间', width: 180, formatter: (r) => formatTime(r.createdAt) },
-  { label: '操作', width: 200, fixed: 'right', align: 'center', slot: 'actions' },
+  { label: '操作', width: 300, fixed: 'right', align: 'center', slot: 'actions' },
 ];
 
 const searchFields = computed<SearchField[]>(() => [
@@ -81,6 +62,7 @@ const searchFields = computed<SearchField[]>(() => [
     options: tagOptions.value,
     defaultValue: [],
   },
+  { prop: 'locale', label: '语言', type: 'select', dictType: 'locale', width: 140 },
 ]);
 
 const goTagsPage = () => {
@@ -123,6 +105,13 @@ const assetFields = computed<FormField[]>(() => [
     type: 'slot',
     slot: 'field-tagIds',
     defaultValue: [],
+  },
+  {
+    prop: 'metadata',
+    label: '扩展信息',
+    type: 'slot',
+    slot: 'field-metadata',
+    defaultValue: null,
   },
 ]);
 
@@ -168,6 +157,10 @@ const onDeleteAsset = async (row: DesignAsset) => {
   await proTableRef.value?.refresh();
 };
 //#endregion
+
+const goI18n = (row: DesignAsset) => {
+  router.push({ name: 'AssetI18n', params: { id: row.id } });
+};
 
 onMounted(() => {
   loadTags();
@@ -217,9 +210,19 @@ onMounted(() => {
         <span v-else class="placeholder">-</span>
       </template>
 
+      <template #col-locale="{ row }">
+        <el-space v-if="row.locale && row.locale.length > 0" :size="4" wrap>
+          <el-tag v-for="loc in row.locale" :key="loc" size="small" effect="plain" type="primary">
+            {{ localeLabel(loc) }}
+          </el-tag>
+        </el-space>
+        <span v-else class="placeholder">仅主名称</span>
+      </template>
+
       <!-- 操作列 -->
       <template #col-actions="{ row }">
         <el-button text type="primary" :icon="Edit" @click="openEditAsset(row)">编辑</el-button>
+        <el-button text type="warning" :icon="Setting" @click="goI18n(row)">国际化</el-button>
         <el-button text type="danger" :icon="Delete" @click="onDeleteAsset(row)">删除</el-button>
       </template>
     </ProTable>
@@ -230,13 +233,16 @@ onMounted(() => {
       title="素材"
       :fields="assetFields"
       :submit-handler="onSubmitAsset"
+      width="680px"
     >
       <template #field-fileURL="{ model }">
         <UploadButton v-model="model.fileURL" :size="120" />
       </template>
+
       <template #field-thumbnail="{ model }">
         <UploadButton v-model="model.thumbnail" :size="100" :show-tip="false" />
       </template>
+
       <template #field-tagIds="{ model }">
         <el-select
           v-model="model.tagIds"
@@ -251,6 +257,10 @@ onMounted(() => {
         >
           <el-option v-for="t in tagList" :key="t.id" :label="t.name" :value="t.id" />
         </el-select>
+      </template>
+
+      <template #field-metadata="{ model }">
+        <Json-editor v-model="model.metadata" :rows="4" placeholder="可选，任意 JSON 结构" />
       </template>
     </FormDialog>
   </div>
@@ -272,12 +282,6 @@ onMounted(() => {
   .placeholder {
     color: var(--color-text-placeholder);
     font-size: @font-size-sm;
-  }
-
-  .tag-create {
-    display: flex;
-    gap: @spacing-sm;
-    margin-bottom: @spacing-md;
   }
 }
 </style>

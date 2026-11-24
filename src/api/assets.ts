@@ -3,17 +3,22 @@ import type {
   AssetQuery,
   AssetTag,
   AssetTagPayload,
+  AssetTagQuery,
   DesignAsset,
   DesignAssetPayload,
   PageResult,
 } from '@/types';
 
-// ---------- 素材 ----------
+// ! ----- 素材 -----
 export function listAssets(params?: AssetQuery) {
   const query: Record<string, unknown> = { ...params };
   if (Array.isArray(query.tagIds))
     query.tagIds = query.tagIds.length > 0 ? query.tagIds.join(',') : undefined;
   return http.get<PageResult<DesignAsset>>('/assets', query);
+}
+
+export function getAsset(id: number) {
+  return http.get<DesignAsset>(`/assets/${id}`);
 }
 
 export function createAsset(data: DesignAssetPayload) {
@@ -28,9 +33,13 @@ export function deleteAsset(id: number) {
   return http.delete<void>(`/assets/${id}`);
 }
 
-// ---------- 标签 ----------
-export function listTags() {
-  return http.get<AssetTag[]>('/assets/tags');
+// ! ----- 标签 -----
+export function listTags(params?: AssetTagQuery) {
+  return http.get<AssetTag[]>('/assets/tags', params);
+}
+
+export function getTag(id: number) {
+  return http.get<AssetTag>(`/assets/tags/${id}`);
 }
 
 export function createTag(data: AssetTagPayload) {
