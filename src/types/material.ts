@@ -17,7 +17,6 @@ export interface MaterialCategory {
 /** 分类创建/更新请求 */
 export interface MaterialCategoryPayload {
   parentId: number | null;
-  slug: string;
   name: string;
   sortOrder: number;
   i18n?: I18nMap;

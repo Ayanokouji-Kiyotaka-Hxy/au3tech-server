@@ -352,6 +352,7 @@ function formatTime(t: string): string {
           v-model="model.paramsList"
           :rows="8"
           placeholder='例如 [{"key":"power","value":80}]'
+          :export-filename="`${model.machineId}-${model.modeId}-${model.schemeName}`"
         />
       </template>
     </FormDialog>

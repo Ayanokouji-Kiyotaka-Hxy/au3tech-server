@@ -160,7 +160,11 @@ onMounted(loadConfigs);
 
       <template #field-configJson="{ model }">
         <div class="config-json-wrapper">
-          <JsonEditor v-model="model.configData" :rows="14" />
+          <JsonEditor
+            v-model="model.configData"
+            :rows="14"
+            :export-filename="`${model.machineId}-${model.machineName}配置`"
+          />
           <div class="field-tip">
             配置为任意 JSON 结构，可留空（保存为 null），字段含义由业务侧约定。
           </div>
@@ -186,6 +190,11 @@ onMounted(loadConfigs);
     font-size: @font-size-sm;
     font-weight: 500;
     color: var(--color-text-primary);
+  }
+  // 表单插槽内容是 flex 子项，需显式撑满，否则宽控件会按内容收缩
+  .config-json-wrapper {
+    width: 100%;
+    min-width: 0;
   }
   .configured {
     color: var(--color-text-primary);
