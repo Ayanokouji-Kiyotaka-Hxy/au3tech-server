@@ -19,6 +19,10 @@ export function getCategoryTree(params?: CategoryTreeQuery) {
   return http.get<MaterialCategory[]>('/materials/categories/tree', params);
 }
 
+export function getCategory(id: number) {
+  return http.get<MaterialCategory>(`/materials/categories/${id}`);
+}
+
 export function createCategory(data: MaterialCategoryPayload) {
   return http.post<MaterialCategory>('/materials/categories', data);
 }

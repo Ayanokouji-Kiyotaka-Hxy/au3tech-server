@@ -1,16 +1,18 @@
 import type { PageQuery } from './common';
 
-/** 多语言字符串映射，键为 locale（zh/en…） */
-export type I18nMap = Record<string, string>;
-
 /** 材料分类 */
 export interface MaterialCategory {
   id: number;
   parentId: number | null;
   slug: string;
+  source: string;
   name: string;
   sortOrder: number;
-  i18n?: I18nMap;
+  vendorKey: string | null;
+  createdAt: string;
+  updatedAt: string;
+  locale: string[];
+  i18n?: Record<string, CategoryI18n> | null;
   children?: MaterialCategory[];
 }
 
@@ -19,7 +21,18 @@ export interface MaterialCategoryPayload {
   parentId: number | null;
   name: string;
   sortOrder: number;
-  i18n?: I18nMap;
+  source?: string;
+  vendorKey?: string | null;
+  i18n?: Record<string, CategoryI18n> | null;
+}
+
+/** 材料分类多语言 */
+export interface CategoryI18n {
+  name: string;
+}
+
+export interface CategoryTreeQuery {
+  locale?: string;
 }
 
 /** 材料特性：GET /api/materials/features */
@@ -79,29 +92,37 @@ export interface MaterialSchemePayload {
 export interface Material {
   id: number;
   categoryId: number;
+  source: string;
   name: string;
   brand: string;
   thicknessMm: number;
   /** 特性描述（自由文本，与 featureIds 关联的特性标签不同） */
   characteristics: string;
-  i18n: I18nMap | null;
+  locale: string[];
+  i18n: Record<string, MaterialI18n> | null;
   featureIds: number[];
-  schemes: MaterialScheme[];
-  schemeCount: number;
   createdAt: string;
   updatedAt: string;
+  schemes: MaterialScheme[];
+  schemeCount: number;
 }
 
 /** 材料创建/更新请求 */
 export interface MaterialPayload {
   categoryId: number;
+  source: string;
   name: string;
   brand: string;
   thicknessMm: number;
   characteristics: string;
-  i18n?: I18nMap | null;
   featureIds?: number[];
   schemes?: MaterialSchemePayload[];
+  i18n?: Record<string, MaterialI18n> | null;
+}
+
+/** 材料多语言 */
+export interface MaterialI18n {
+  name: string;
 }
 
 /** 材料列表查询 */

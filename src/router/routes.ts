@@ -80,6 +80,18 @@ export const asyncRoutes: RouteRecordRaw[] = [
             children: [],
           },
           {
+            path: 'list/:id/i18n',
+            name: 'MaterialI18n',
+            component: () => import('@/views/materials/list/i18n.vue'),
+            meta: { title: '材料国际化', hidden: true },
+          },
+          {
+            path: 'categories/:id/i18n',
+            name: 'MaterialCategoryI18n',
+            component: () => import('@/views/materials/categories/i18n.vue'),
+            meta: { title: '分类国际化', hidden: true },
+          },
+          {
             path: 'features/:id/i18n',
             name: 'MaterialFeatureI18n',
             component: () => import('@/views/materials/features/i18n.vue'),

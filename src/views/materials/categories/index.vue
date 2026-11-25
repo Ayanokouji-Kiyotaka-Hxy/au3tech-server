@@ -1,10 +1,19 @@
 <script setup lang="ts">
 import type { MaterialCategory, MaterialCategoryPayload } from '@/types';
-import { Delete, Edit, FolderAdd, Plus, Refresh } from '@element-plus/icons-vue';
+import { Delete, Edit, FolderAdd, Plus, Refresh, Setting } from '@element-plus/icons-vue';
 import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue';
 import * as materialsApi from '@/api/materials';
 import { FormDialog, type FormField } from '@/components';
 import { ElMessage, ElMessageBox } from 'element-plus';
+import { useRouter } from 'vue-router';
+import { getDictLabel } from '@/constants/dict';
+import { formatTime } from '@/utils/tools';
+
+const router = useRouter();
+
+const goI18n = (row: MaterialCategory) => {
+  router.push({ name: 'MaterialCategoryI18n', params: { id: row.id } });
+};
 
 // ! ----- 数据 -----
 //#region
@@ -29,12 +38,6 @@ const dialogRef = useTemplateRef('dialogRef');
 const formInitial = ref<Partial<MaterialCategoryPayload>>({});
 const currentEditId = ref<number | null>(null);
 
-const setI18n = (model: Partial<MaterialCategory>, locale: string, value: string) => {
-  if (!model.i18n) model.i18n = {};
-  if (value) model.i18n[locale] = value;
-  else delete model.i18n[locale];
-};
-
 const fields: FormField[] = [
   { prop: 'parentId', label: '父分类', type: 'slot', slot: 'field-parentId' },
   {
@@ -47,16 +50,6 @@ const fields: FormField[] = [
     ],
   },
   {
-    prop: 'slug',
-    label: '英文标识',
-    span: 12,
-    placeholder: '仅字母、数字、短横线',
-    rules: [
-      { required: true, message: '请输入 slug', trigger: 'blur' },
-      { pattern: /^[a-z0-9-]+$/i, message: '仅允许字母、数字、短横线', trigger: 'blur' },
-    ],
-  },
-  {
     prop: 'sortOrder',
     label: '排序值',
     type: 'number',
@@ -65,7 +58,19 @@ const fields: FormField[] = [
     defaultValue: 0,
     placeholder: '数值越小越靠前',
   },
-  { prop: 'i18n', label: '多语言', type: 'slot', slot: 'field-i18n', defaultValue: {} },
+  {
+    prop: 'source',
+    label: '来源',
+    span: 12,
+    defaultValue: 'user',
+    placeholder: '如 admin / user, 默认 user',
+  },
+  {
+    prop: 'vendorKey',
+    label: '供应商 key',
+    span: 12,
+    placeholder: '可选',
+  },
 ];
 
 /** 父级选项：编辑时排除自身（其子节点随父消失，等价于排除自身及后代） */
@@ -111,11 +116,11 @@ const onSubmit = async (
   ctx: { mode: 'create' | 'edit'; original?: MaterialCategory },
 ) => {
   const payload: MaterialCategoryPayload = {
-    parentId: data.parentId ?? null,
-    slug: data.slug,
+    parentId: data.parentId || null,
     name: data.name,
     sortOrder: data.sortOrder ?? 0,
-    i18n: data.i18n && Object.keys(data.i18n).length > 0 ? data.i18n : undefined,
+    source: data.source || 'user',
+    vendorKey: data.vendorKey || null,
   };
 
   if (ctx.mode === 'create') await materialsApi.createCategory(payload);
@@ -178,19 +183,29 @@ onMounted(loadTree);
         empty-text="暂无分类"
       >
         <el-table-column prop="name" label="分类名称" min-width="100" />
-        <el-table-column prop="slug" label="slug" min-width="100" />
-        <!-- <el-table-column prop="sortOrder" label="排序" width="80" align="center" /> -->
-        <el-table-column label="多语言" min-width="200">
+        <el-table-column label="国际化" width="200">
           <template #default="{ row }: { row: MaterialCategory }">
-            <el-space v-if="row.i18n && Object.keys(row.i18n).length > 0" :size="4" wrap>
-              <el-tag v-for="(val, key) in row.i18n" :key="key" effect="plain" type="info">
-                {{ key }}: {{ val }}
+            <el-space v-if="row.locale && row.locale.length > 0" :size="4" wrap>
+              <el-tag
+                v-for="loc in row.locale"
+                :key="loc"
+                size="small"
+                effect="plain"
+                type="primary"
+              >
+                {{ getDictLabel('locale', loc, loc) }}
               </el-tag>
             </el-space>
-            <span v-else class="placeholder">—</span>
+            <span v-else class="placeholder">仅主名称</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="260" fixed="right" align="center">
+        <el-table-column label="创建时间" width="160">
+          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+        </el-table-column>
+        <el-table-column label="更新时间" width="160">
+          <template #default="{ row }">{{ formatTime(row.updatedAt) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="400" fixed="right" align="center">
           <template #default="{ row }: { row: MaterialCategory }">
             <el-button
               text
@@ -203,6 +218,9 @@ onMounted(loadTree);
             </el-button>
             <el-button text type="primary" size="small" :icon="Edit" @click="openEdit(row)">
               编辑
+            </el-button>
+            <el-button text type="warning" size="small" :icon="Setting" @click="goI18n(row)">
+              国际化
             </el-button>
             <el-button text type="danger" size="small" :icon="Delete" @click="onDelete(row)">
               删除
@@ -231,7 +249,7 @@ onMounted(loadTree);
           style="width: 100%"
         />
       </template>
-      <template #field-i18n="{ model }">
+      <!-- <template #field-i18n="{ model }">
         <div class="i18n-editor">
           <el-input
             :model-value="model.i18n?.zh ?? ''"
@@ -247,7 +265,7 @@ onMounted(loadTree);
           >
             <template #prepend>英文</template>
           </el-input>
-          <!-- <el-input
+          <el-input
             :model-value="model.i18n?.ja ?? ''"
             placeholder="日文名称"
             @update:model-value="(v: string) => setI18n(model, 'ja', v)"
@@ -274,9 +292,9 @@ onMounted(loadTree);
             @update:model-value="(v: string) => setI18n(model, 'ko', v)"
           >
             <template #prepend>韩文</template>
-          </el-input> -->
+          </el-input>
         </div>
-      </template>
+      </template> -->
     </form-dialog>
   </div>
 </template>

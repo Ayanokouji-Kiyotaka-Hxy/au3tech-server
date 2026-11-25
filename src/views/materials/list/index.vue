@@ -8,9 +8,9 @@ import {
   type SearchField,
   type SearchOption,
 } from '@/components';
+import { getDictLabel } from '@/constants/dict';
 import type {
   MaterialFeature,
-  I18nMap,
   Material,
   MaterialCategory,
   MaterialPayload,
@@ -18,12 +18,16 @@ import type {
   MaterialSchemePayload,
 } from '@/types';
 import { formatTime } from '@/utils/tools';
-import { Delete, Edit, Link, Plus } from '@element-plus/icons-vue';
+import { Delete, Edit, Link, Plus, Setting } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
 const router = useRouter();
+
+const goI18n = (row: Material) => {
+  router.push({ name: 'MaterialI18n', params: { id: row.id } });
+};
 
 // ! ----- 分类与特性缓存 -----
 //#region
@@ -107,7 +111,7 @@ const columns: ProTableColumn<Material>[] = [
     formatter: (r) => categoryMap.value.get(r.categoryId) ?? `#${r.categoryId}`,
   },
   { prop: 'featureIds', label: '特性', minWidth: 150, slot: 'features' },
-  { prop: 'i18n', label: '多语言', minWidth: 150, slot: 'i18n' },
+  { prop: 'locale', label: '国际化', width: 200, slot: 'locale' },
   {
     prop: 'schemeCount',
     label: '方案',
@@ -121,7 +125,13 @@ const columns: ProTableColumn<Material>[] = [
     width: 160,
     formatter: (r) => formatTime(r.createdAt),
   },
-  { label: '操作', width: 300, fixed: 'right', align: 'center', slot: 'actions' },
+  {
+    prop: 'updatedAt',
+    label: '更新时间',
+    width: 160,
+    formatter: (r) => formatTime(r.updatedAt),
+  },
+  { label: '操作', width: 400, fixed: 'right', align: 'center', slot: 'actions' },
 ];
 
 const searchFields = computed<SearchField[]>(() => [
@@ -140,12 +150,6 @@ const searchFields = computed<SearchField[]>(() => [
 // ! ----- 材料表单 -----
 //#region
 const dialogRef = useTemplateRef('dialogRef');
-
-const setI18n = (model: Partial<Material>, locale: string, value: string) => {
-  if (!model.i18n) model.i18n = {};
-  if (value) model.i18n[locale] = value;
-  else delete model.i18n[locale];
-};
 
 const fields: FormField[] = [
   { prop: 'categoryId', label: '分类', type: 'slot', slot: 'field-categoryId', span: 24 },
@@ -175,7 +179,13 @@ const fields: FormField[] = [
     slot: 'field-featureIds',
     defaultValue: [],
   },
-  { prop: 'i18n', label: '多语言名称', type: 'slot', slot: 'field-i18n', defaultValue: {} },
+  {
+    prop: 'source',
+    label: '来源',
+    span: 12,
+    defaultValue: 'user',
+    placeholder: '如 admin / user, 默认 user',
+  },
 ];
 //#endregion
 
@@ -198,15 +208,13 @@ const onSubmit = async (
   data: MaterialPayload,
   ctx: { mode: 'create' | 'edit'; original?: Material },
 ) => {
-  const i18n: I18nMap | null = data.i18n && Object.keys(data.i18n).length > 0 ? data.i18n : null;
-
   const payload: MaterialPayload = {
     categoryId: data.categoryId,
     name: data.name,
     brand: data.brand || '',
+    source: data.source ?? 'user',
     thicknessMm: Number(data.thicknessMm) || 0,
     characteristics: data.characteristics || '',
-    i18n,
     featureIds: data.featureIds || [],
     // 编辑时保留原方案（避免 PUT 全量覆盖语义下丢失）；新建时不传
     schemes:
@@ -288,19 +296,20 @@ onMounted(() => {
       </template>
 
       <!-- 多语言列 -->
-      <template #col-i18n="{ row }">
-        <el-space v-if="row.i18n && Object.keys(row.i18n).length > 0" :size="4" wrap>
-          <el-tag v-for="(val, key) in row.i18n" :key="key" size="small" effect="plain" type="info">
-            {{ key }} : {{ val }}
+      <template #col-locale="{ row }">
+        <el-space v-if="row.locale && row.locale.length > 0" :size="4" wrap>
+          <el-tag v-for="loc in row.locale" :key="loc" size="small" effect="plain" type="primary">
+            {{ getDictLabel('locale', loc, loc) }}
           </el-tag>
         </el-space>
-        <span v-else class="placeholder">—</span>
+        <span v-else class="placeholder">仅主名称</span>
       </template>
 
       <!-- 操作列 -->
       <template #col-actions="{ row }">
         <el-button text type="primary" :icon="Link" @click="goDetail(row)">详情</el-button>
         <el-button text type="primary" :icon="Edit" @click="openEdit(row)">编辑</el-button>
+        <el-button text type="warning" :icon="Setting" @click="goI18n(row)">国际化</el-button>
         <el-button text type="danger" :icon="Delete" @click="onDelete(row)">删除</el-button>
       </template>
     </pro-table>
@@ -352,29 +361,6 @@ onMounted(() => {
         >
           <el-option v-for="f in featureList" :key="f.id" :label="f.content" :value="f.id" />
         </el-select>
-      </template>
-
-      <template #field-i18n="{ model }">
-        <div class="i18n-editor">
-          <el-input
-            :model-value="model.i18n?.zh ?? ''"
-            placeholder="中文名称"
-            maxlength="100"
-            show-word-limit
-            @update:model-value="(v: string) => setI18n(model, 'zh', v)"
-          >
-            <template #prepend>zh</template>
-          </el-input>
-          <el-input
-            :model-value="model.i18n?.en ?? ''"
-            placeholder="英文名称"
-            maxlength="100"
-            show-word-limit
-            @update:model-value="(v: string) => setI18n(model, 'en', v)"
-          >
-            <template #prepend>en</template>
-          </el-input>
-        </div>
       </template>
     </form-dialog>
   </div>
