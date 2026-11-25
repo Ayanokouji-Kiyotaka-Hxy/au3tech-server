@@ -2,10 +2,9 @@ package store
 
 import (
 	"context"
-	"errors"
 	"goserver/internal/model"
 
-	"github.com/go-sql-driver/mysql"
+	"gorm.io/gorm"
 )
 
 type CategoryStore interface {
@@ -21,80 +20,50 @@ var _ CategoryStore = (*MySQLStore)(nil)
 
 // * 创建分类
 func (s *MySQLStore) CreateCategory(ctx context.Context, c *model.MaterialCategory) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	res, err := tx.ExecContext(
-		ctx,
-		"INSERT INTO material_categories (parent_id, slug, source, name, sort_order) VALUES (?, ?, ?, ?, ?)",
-		c.ParentID, c.Slug, c.Source, c.Name, c.SortOrder,
-	)
-	if err != nil {
-		var mysqlErr *mysql.MySQLError
-		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
-			return ErrDuplicate
-		}
-		return err
-	}
-	id, _ := res.LastInsertId()
-	c.ID = int(id)
-
-	for locale, name := range c.I18n {
-		_, err := tx.ExecContext(
-			ctx,
-			"INSERT INTO category_i18n (category_id, locale, name) VALUES (?, ?, ?)",
-			c.ID, locale, name,
-		)
-		if err != nil {
+	return s.gormDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(c).Error; err != nil {
 			return err
 		}
-	}
-	return tx.Commit()
+
+		for loc, i18n := range c.I18n {
+			err := tx.Exec("INSERT INTO category_i18n (category_id, locale, name) VALUES (?, ?, ?)",
+				c.ID, loc, i18n.Name).Error
+
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // * 更新分类
 func (s *MySQLStore) UpdateCategory(ctx context.Context, c *model.MaterialCategory) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	// 更新主表
-	_, err = tx.ExecContext(
-		ctx,
-		"UPDATE material_categories SET parent_id = ?, slug = ?, name = ?, sort_order = ? WHERE id = ?",
-		c.ParentID, c.Slug, c.Name, c.SortOrder, c.ID,
-	)
-	if err != nil {
-		var mysqlErr *mysql.MySQLError
-		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
-			return ErrDuplicate
+	return s.gormDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		updates := map[string]interface{}{
+			"parent_id":  c.ParentID,
+			"name":       c.Name,
+			"sort_order": c.SortOrder,
 		}
-		return err
-	}
 
-	// 更新多语言表, 先删除再插入
-	_, err = tx.ExecContext(ctx, "DELETE FROM category_i18n WHERE category_id = ?", c.ID)
-	if err != nil {
-		return err
-	}
+		res := tx.Model(&model.MaterialCategory{}).Where("id = ?", c.ID).Updates(updates)
+		if res.RowsAffected == 0 {
+			return ErrNotFound
+		}
 
-	for locale, name := range c.I18n {
-		_, err := tx.ExecContext(
-			ctx,
-			"INSERT INTO category_i18n (category_id, locale, name) VALUES (?, ?, ?)",
-			c.ID, locale, name,
-		)
-		if err != nil {
+		// 清空旧 i18n
+		if err := tx.Exec("DELETE FROM category_i18n WHERE category_id = ?", c.ID).Error; err != nil {
 			return err
 		}
-	}
-
-	return tx.Commit()
+		// 插入新 i18n
+		for loc, i18n := range c.I18n {
+			err := tx.Exec("INSERT INTO category_i18n (category_id, locale, name) VALUES (?, ?, ?)", c.ID, loc, i18n.Name).Error
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // * 删除分类
@@ -123,79 +92,51 @@ func (s *MySQLStore) HasSubCategories(ctx context.Context, categoryID int) (bool
 
 // * 获取树形分类
 func (s *MySQLStore) ListAllCategories(ctx context.Context, locale string) ([]model.MaterialCategory, error) {
-	query := `
-		SELECT 
-			c.id, c.parent_id, c.slug, c.source, c.sort_order, c.vendor_category_key,
-			COALESCE(i.name, c.name) AS display_name,
-			c.created_at, c.updated_at
-		FROM material_categories c
-		LEFT JOIN category_i18n i on c.id = i.category_id AND i.locale = ?
-		ORDER BY c.sort_order ASC, c.id ASC
-	`
-	rows, err := s.db.QueryContext(ctx, query, locale)
+	var categories []model.MaterialCategory
+	// 直接查出所有分类
+	err := s.gormDB.WithContext(ctx).Order("sort_order ASC, id ASC").Find(&categories).Error
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	categories := make([]model.MaterialCategory, 0)
-	var catIDs []int
-
-	for rows.Next() {
-		var c model.MaterialCategory
-		err := rows.Scan(
-			&c.ID, &c.ParentID, &c.Slug, &c.Source, &c.SortOrder, &c.VendorKey, &c.Name, &c.CreatedAt, &c.UpdatedAt,
-		)
-		if err != nil {
-			return nil, err
-		}
-		categories = append(categories, c)
-		catIDs = append(catIDs, c.ID)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	// 没有任何分类返回空
 	if len(categories) == 0 {
 		return categories, nil
 	}
 
-	// 批量查询所有 i18n 翻译数据
-	type I18nRecord struct {
-		CategoryId int    `gorm:"column:category_id"`
+	// 批量查询 I18n
+	var catIDs []int
+	for _, c := range categories {
+		catIDs = append(catIDs, c.ID)
+	}
+
+	type Record struct {
+		CategoryID int    `gorm:"column:category_id"`
 		Locale     string `gorm:"column:locale"`
 		Name       string `gorm:"column:name"`
 	}
-	var i18nRecords []I18nRecord
 
-	err = s.gormDB.WithContext(ctx).
-		Table("category_i18n").
-		Select("category_id", "locale", "name").
-		Where("category_id IN ?", catIDs).
-		Scan(&i18nRecords).Error
-	if err != nil {
-		return nil, err
+	var records []Record
+	s.gormDB.WithContext(ctx).Table("category_i18n").Where("category_id IN ?", catIDs).Scan(&records)
+
+	recordMap := make(map[int][]Record)
+	for _, r := range records {
+		recordMap[r.CategoryID] = append(recordMap[r.CategoryID], r)
 	}
 
-	// 组装 I18n map
-	i18nMap := make(map[int]map[string]string)
-	for _, rec := range i18nRecords {
-		if i18nMap[rec.CategoryId] == nil {
-			i18nMap[rec.CategoryId] = make(map[string]string)
-		}
-		i18nMap[rec.CategoryId][rec.Locale] = rec.Name
-	}
-
-	// 填充到分类结构体中
+	// 组装数据
 	for i := range categories {
-		if m, ok := i18nMap[categories[i].ID]; ok {
-			categories[i].I18n = m
-		} else {
-			// 如果没有翻译记录，给个空 map，防止前端拿到 null
-			categories[i].I18n = map[string]string{}
+		categories[i].I18n = make(map[string]model.CategoryI18n)
+		finalName := categories[i].Name
+
+		for _, r := range recordMap[categories[i].ID] {
+			categories[i].I18n[r.Locale] = model.CategoryI18n{Name: r.Name}
+			categories[i].Locale = append(categories[i].Locale, r.Locale)
+			if r.Locale == locale {
+				finalName = r.Name
+			}
 		}
+
+		categories[i].Name = finalName
 	}
-	return categories, rows.Err()
+
+	return categories, nil
 }

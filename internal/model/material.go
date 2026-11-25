@@ -9,16 +9,22 @@ import (
 type MaterialCategory struct {
 	ID        int       `json:"id"`
 	ParentID  *int      `json:"parentId"`
-	Slug      string    `json:"slug"`
+	Slug      string    `json:"slug" gorm:"default:(-)"`
 	Source    string    `json:"source"`
 	Name      string    `json:"name"`
 	SortOrder int       `json:"sortOrder"`
-	VendorKey *string   `json:"vendorKey"`
+	VendorKey *string   `json:"vendorKey" gorm:"column:vendor_category_key"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 
-	Children []*MaterialCategory `json:"children,omitempty"`
-	I18n     map[string]string   `json:"i18n,omitempty"`
+	Locale   []string                `json:"locale" gorm:"-"`
+	I18n     map[string]CategoryI18n `json:"i18n" gorm:"-"`
+	Children []*MaterialCategory     `json:"children,omitempty" gorm:"-"`
+}
+
+// ! ----- 材料分类多语言类容 -----
+type CategoryI18n struct {
+	Name string `json:"name"`
 }
 
 // ! ----- 材料特性 material_features -----
@@ -59,11 +65,17 @@ type Material struct {
 	CreatedAt        time.Time `json:"createdAt"`
 	UpdatedAt        time.Time `json:"updatedAt"`
 
-	FeatureIDs  []int             `json:"featureIds" gorm:"-"`        // 多对多关联
-	Schemes     []MaterialScheme  `json:"schemes,omitempty" gorm:"-"` // 嵌套方案
-	SchemeCount int               `json:"schemeCount" gorm:"-"`       // 仅用于列表统计，数据库无此列
-	I18n        map[string]string `json:"i18n" gorm:"-"`              // key 为 locale, value 为名称
-	// FeatureIDsStr string            `json:"featureIdsStr"`        // json:"-" 表示序列化时忽略内部字段
+	FeatureIDs  []int            `json:"featureIds" gorm:"-"`        // 多对多关联
+	Schemes     []MaterialScheme `json:"schemes,omitempty" gorm:"-"` // 嵌套方案
+	SchemeCount int              `json:"schemeCount" gorm:"-"`       // 仅用于列表统计，数据库无此列
+
+	Locale []string                `json:"locale" gorm:"-"`
+	I18n   map[string]MaterialI18n `json:"i18n" gorm:"-"` // key 为 locale, value 为名称
+}
+
+// ! ----- 材料实体多语言内容 -----
+type MaterialI18n struct {
+	Name string `json:"name"`
 }
 
 // ! ----- 工艺方案 material_schemes -----

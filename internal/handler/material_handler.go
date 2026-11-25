@@ -60,11 +60,10 @@ func (h *MaterialHandler) Register(mux *http.ServeMux) {
 
 // ? 保存分类请求结构体
 type CreateCategoryRequest struct {
-	ParentID  *int              `json:"parentId"`
-	Slug      string            `json:"slug"`
-	Name      string            `json:"name"`
-	SortOrder int               `json:"sortOrder"`
-	I18n      map[string]string `json:"i18n"`
+	ParentID  *int                          `json:"parentId"`
+	Name      string                        `json:"name"`
+	SortOrder int                           `json:"sortOrder"`
+	I18n      map[string]model.CategoryI18n `json:"i18n"`
 }
 
 // * 创建分类
@@ -77,7 +76,6 @@ func (h *MaterialHandler) createCategory(w http.ResponseWriter, r *http.Request)
 
 	c := &model.MaterialCategory{
 		ParentID:  req.ParentID,
-		Slug:      req.Slug,
 		Name:      req.Name,
 		SortOrder: req.SortOrder,
 		I18n:      req.I18n,
@@ -108,7 +106,6 @@ func (h *MaterialHandler) updateCategory(w http.ResponseWriter, r *http.Request)
 	c := &model.MaterialCategory{
 		ID:        id,
 		ParentID:  req.ParentID,
-		Slug:      req.Slug,
 		Name:      req.Name,
 		SortOrder: req.SortOrder,
 		I18n:      req.I18n,
@@ -271,14 +268,14 @@ func (h *MaterialHandler) deleteFeature(w http.ResponseWriter, r *http.Request) 
 
 // ? 创建材料请求结构体
 type CreateMaterialRequest struct {
-	CategoryID      int                   `json:"categoryId"`
-	Name            string                `json:"name"`
-	Brand           *string               `json:"brand"`
-	ThicknessMm     *float64              `json:"thicknessMm"`
-	Characteristics *string               `json:"characteristics"`
-	I18n            map[string]string     `json:"i18n"`
-	FeatureIDs      []int                 `json:"featureIds"`
-	Schemes         []CreateSchemeRequest `json:"schemes"`
+	CategoryID      int                           `json:"categoryId"`
+	Name            string                        `json:"name"`
+	Brand           *string                       `json:"brand"`
+	ThicknessMm     *float64                      `json:"thicknessMm"`
+	Characteristics *string                       `json:"characteristics"`
+	I18n            map[string]model.MaterialI18n `json:"i18n"`
+	FeatureIDs      []int                         `json:"featureIds"`
+	Schemes         []CreateSchemeRequest         `json:"schemes"`
 }
 
 // * 创建材料

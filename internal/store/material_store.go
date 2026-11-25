@@ -72,15 +72,11 @@ func (s *MySQLStore) CreateMaterial(ctx context.Context, m *model.Material) erro
 
 	// 插入多语言表 material_i18n
 	if len(m.I18n) > 0 {
-		valueStrings := make([]string, 0, len(m.I18n))
-		valueArgs := make([]interface{}, 0, len(m.I18n)*3)
-		for locale, name := range m.I18n {
-			valueStrings = append(valueStrings, "(?, ?, ?)")
-			valueArgs = append(valueArgs, m.ID, locale, name)
-		}
-		query := fmt.Sprintf("INSERT INTO material_i18n (material_id, locale, name) VALUES %s", strings.Join(valueStrings, ","))
-		if _, err = tx.ExecContext(ctx, query, valueArgs...); err != nil {
-			return err
+		for loc, i18n := range m.I18n {
+			_, err := tx.Exec("INSERT INTO material_i18n (material_id, locale, name) VALUES (?, ?, ?)", m.ID, loc, i18n.Name)
+			if err != nil {
+				return err
+			}
 		}
 	}
 
@@ -163,12 +159,11 @@ func (s *MySQLStore) UpdateMaterial(ctx context.Context, m *model.Material) erro
 
 	// 更新多语言表
 	if m.I18n != nil {
-		_, err = tx.ExecContext(ctx, "DELETE FROM material_i18n WHERE material_id = ?", m.ID)
-		if err != nil {
+		if _, err := tx.Exec("DELETE FROM material_i18n WHERE material_id = ?", m.ID); err != nil {
 			return err
 		}
-		for locale, name := range m.I18n {
-			_, err := tx.ExecContext(ctx, "INSERT INTO material_i18n (material_id, locale, name) VALUES (?, ?, ?)", m.ID, locale, name)
+		for loc, i18n := range m.I18n {
+			_, err := tx.Exec("INSERT INTO material_i18n (material_id, locale, name) VALUES (?, ?, ?)", m.ID, loc, i18n.Name)
 			if err != nil {
 				return err
 			}
@@ -242,19 +237,17 @@ func (s *MySQLStore) ListMaterials(ctx context.Context, categoryID int, keyword,
 	listQuery := `
 		SELECT 
 			m.id, m.stable_material_id, m.category_id, m.source, m.brand, m.thickness_mm,
-			COALESCE(MAX(i.name), m.name) AS display_name,
+			m.name,
 			GROUP_CONCAT(mf.feature_id) AS feature_ids,
 			m.created_at, m.updated_at
 		FROM materials m
-		LEFT JOIN material_i18n i ON m.id = i.material_id AND i.locale = ?
 		LEFT JOIN material_material_features mf ON m.id = mf.material_id` + whereSQL + `
 		GROUP BY m.id
 		ORDER BY m.id DESC
 		LIMIT ? OFFSET ?
 	`
 
-	// 参数顺序：先 locale，再 where 条件里的参数，最后 limit 和 offset
-	listArgs := append([]interface{}{locale}, args...)
+	listArgs := append([]interface{}{}, args...)
 	listArgs = append(listArgs, size, offset)
 
 	rows, err := s.db.QueryContext(ctx, listQuery, listArgs...)
@@ -306,21 +299,26 @@ func (s *MySQLStore) ListMaterials(ctx context.Context, categoryID int, keyword,
 	}
 	var i18nRecords []I18nRecord
 
+	// 批量查询所有 I18n
+	err = s.gormDB.WithContext(ctx).Table("material_i18n").
+		Where("material_id IN ?", materialIDs).
+		Scan(&i18nRecords).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	// 按 MaterialID 分组
+	i18nMap := make(map[int][]I18nRecord)
+	for _, rec := range i18nRecords {
+		i18nMap[rec.MaterialID] = append(i18nMap[rec.MaterialID], rec)
+	}
+
 	// 批量查询所有 Scheme 个数 (使用 GORM)
 	type SchemeCountRecord struct {
 		MaterialID int `gorm:"column:material_id"`
 		Count      int `gorm:"column:count"`
 	}
 	var schemeCounts []SchemeCountRecord
-
-	err = s.gormDB.WithContext(ctx).
-		Table("material_i18n").
-		Select("material_id", "locale", "name").
-		Where("material_id IN ?", materialIDs).
-		Scan(&i18nRecords).Error
-	if err != nil {
-		return nil, 0, err
-	}
 
 	err = s.gormDB.WithContext(ctx).
 		Table("material_schemes").
@@ -332,15 +330,6 @@ func (s *MySQLStore) ListMaterials(ctx context.Context, categoryID int, keyword,
 		return nil, 0, err
 	}
 
-	// 在内存中组装 I18n Map
-	i18nMap := make(map[int]map[string]string)
-	for _, rec := range i18nRecords {
-		if i18nMap[rec.MaterialID] == nil {
-			i18nMap[rec.MaterialID] = make(map[string]string)
-		}
-		i18nMap[rec.MaterialID][rec.Locale] = rec.Name
-	}
-	// 组装 Scheme 数量映射
 	countMap := make(map[int]int)
 	for _, rec := range schemeCounts {
 		countMap[rec.MaterialID] = rec.Count
@@ -348,14 +337,26 @@ func (s *MySQLStore) ListMaterials(ctx context.Context, categoryID int, keyword,
 
 	// 填充到材料结构体中
 	for i := range materials {
-		// I18n 填充
-		if m, ok := i18nMap[materials[i].ID]; ok {
-			materials[i].I18n = m
-		} else {
-			materials[i].I18n = map[string]string{} // 防空
+		// 初始化，防止 nil
+		materials[i].I18n = make(map[string]model.MaterialI18n)
+		materials[i].Locale = make([]string, 0) // 初始化为空数组
+		finalName := materials[i].Name          // 默认兜底主表的名字
+
+		// 组装 I18n 数据
+		for _, rec := range i18nMap[materials[i].ID] {
+			materials[i].I18n[rec.Locale] = model.MaterialI18n{Name: rec.Name}
+			materials[i].Locale = append(materials[i].Locale, rec.Locale)
+
+			// 如果匹配到当前请求的语言，替换名字
+			if rec.Locale == locale {
+				finalName = rec.Name
+			}
 		}
 
-		// SchemeCount 填充
+		// 赋值最终名字
+		materials[i].Name = finalName
+
+		// 填充 Scheme 数量
 		if c, ok := countMap[materials[i].ID]; ok {
 			materials[i].SchemeCount = c
 		} else {
@@ -380,25 +381,27 @@ func (s *MySQLStore) GetMaterialDetail(ctx context.Context, id int, locale strin
 	}
 
 	// 查 I18n 并实现多语言回退
-	type I18nRecord struct {
+	type Record struct {
 		Locale string `gorm:"column:locale"`
 		Name   string `gorm:"column:name"`
 	}
-	var I18nRecords []I18nRecord
-	_ = s.gormDB.WithContext(ctx).Table("material_i18n").
-		Select("locale", "name").
+	var records []Record
+	s.gormDB.WithContext(ctx).Table("material_i18n").
 		Where("material_id = ?", id).
-		Scan(&I18nRecords).Error
+		Scan(&records)
 
-	m.I18n = make(map[string]string)
-	for _, rec := range I18nRecords {
-		m.I18n[rec.Locale] = rec.Name
-		if rec.Locale == locale {
-			m.Name = rec.Name
+	m.I18n = make(map[string]model.MaterialI18n)
+	finalName := m.Name
+	for _, r := range records {
+		m.I18n[r.Locale] = model.MaterialI18n{Name: r.Name}
+		m.Locale = append(m.Locale, r.Locale)
+		if r.Locale == locale {
+			finalName = r.Name
 		}
 	}
+	m.Name = finalName
 
-	// 差特性
+	// 插特性
 	var featureIDs []int
 	_ = s.gormDB.WithContext(ctx).Table("material_material_features").
 		Where("material_id=?", id).

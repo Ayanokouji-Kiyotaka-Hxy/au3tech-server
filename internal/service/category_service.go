@@ -17,7 +17,7 @@ func NewCategoryService(s store.CategoryStore) *CategoryService {
 
 // * 创建分类
 func (s *CategoryService) CreateCategory(ctx context.Context, c *model.MaterialCategory) error {
-	if c.Slug == "" || c.Name == "" {
+	if c.Name == "" {
 		return errors.New("slug and name are required")
 	}
 	if c.Source == "" {
