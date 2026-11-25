@@ -18,7 +18,7 @@ func NewCategoryService(s store.CategoryStore) *CategoryService {
 // * 创建分类
 func (s *CategoryService) CreateCategory(ctx context.Context, c *model.MaterialCategory) error {
 	if c.Name == "" {
-		return errors.New("slug and name are required")
+		return errors.New("name are required")
 	}
 	if c.Source == "" {
 		c.Source = "user"
@@ -29,8 +29,8 @@ func (s *CategoryService) CreateCategory(ctx context.Context, c *model.MaterialC
 
 // * 更新分类
 func (s *CategoryService) UpdateCategory(ctx context.Context, c *model.MaterialCategory) error {
-	if c.Slug == "" || c.Name == "" {
-		return errors.New("slug and name are required")
+	if c.Name == "" {
+		return errors.New("name are required")
 	}
 	return s.store.UpdateCategory(ctx, c)
 }
@@ -101,4 +101,9 @@ func (s *CategoryService) GetCategoryTree(ctx context.Context, locale string) ([
 	}
 
 	return roots, nil
+}
+
+// * 获取分类详情
+func (s *CategoryService) GetCategoryByID(ctx context.Context, id int, locale string) (*model.MaterialCategory, error) {
+	return s.store.GetCategoryByID(ctx, id, locale)
 }

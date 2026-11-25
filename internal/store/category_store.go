@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"goserver/internal/model"
 
 	"gorm.io/gorm"
@@ -14,6 +15,7 @@ type CategoryStore interface {
 	CountMaterialsByCategory(ctx context.Context, categoryID int) (int, error)
 	HasSubCategories(ctx context.Context, categoryID int) (bool, error)
 	ListAllCategories(ctx context.Context, locale string) ([]model.MaterialCategory, error)
+	GetCategoryByID(ctx context.Context, id int, locale string) (*model.MaterialCategory, error) // 新增
 }
 
 var _ CategoryStore = (*MySQLStore)(nil)
@@ -139,4 +141,40 @@ func (s *MySQLStore) ListAllCategories(ctx context.Context, locale string) ([]mo
 	}
 
 	return categories, nil
+}
+
+// * 获取分类详情
+func (s *MySQLStore) GetCategoryByID(ctx context.Context, id int, locale string) (*model.MaterialCategory, error) {
+	var c model.MaterialCategory
+	err := s.gormDB.WithContext(ctx).First(&c, id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	// 查 I18n
+	type Record struct {
+		Locale string `gorm:"column:locale"`
+		Name   string `gorm:"column:name"`
+	}
+	var records []Record
+	if err := s.gormDB.WithContext(ctx).Table("category_i18n").Where("category_id = ?", id).Scan(&records).Error; err != nil {
+		return nil, err
+	}
+
+	c.I18n = make(map[string]model.CategoryI18n)
+	finalName := c.Name // 默认回退名称
+
+	for _, r := range records {
+		c.I18n[r.Locale] = model.CategoryI18n{Name: r.Name}
+		c.Locale = append(c.Locale, r.Locale)
+		if r.Locale == locale {
+			finalName = r.Name
+		}
+	}
+	c.Name = finalName
+
+	return &c, nil
 }

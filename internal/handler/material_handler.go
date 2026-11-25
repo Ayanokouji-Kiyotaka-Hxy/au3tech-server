@@ -34,6 +34,7 @@ func (h *MaterialHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/materials/categories/{id}", middleware.RequireAdmin(h.updateCategory))
 	mux.HandleFunc("DELETE /api/materials/categories/{id}", middleware.RequireAdmin(h.deleteCategory))
 	mux.HandleFunc("GET /api/materials/categories/tree", h.getCategoryTree)
+	mux.HandleFunc("GET /api/materials/categories/{id}", h.getCategoryDetail)
 
 	// 特性
 	mux.HandleFunc("GET /api/materials/features", h.listFeatures)
@@ -157,6 +158,25 @@ func (h *MaterialHandler) getCategoryTree(w http.ResponseWriter, r *http.Request
 	}
 
 	response.JSON(w, http.StatusOK, tree)
+}
+
+// * 获取分类详情
+func (h *MaterialHandler) getCategoryDetail(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	locale := r.URL.Query().Get("locale")
+
+	category, err := h.categorySvc.GetCategoryByID(r.Context(), id, locale)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "category not found")
+			return
+		}
+		slog.Error("failed to get category detail", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+
+	response.JSON(w, http.StatusOK, category)
 }
 
 // ! ----- 特性 -----
