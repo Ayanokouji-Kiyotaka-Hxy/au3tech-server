@@ -8,9 +8,12 @@ import type { I18nField } from '@/components/I18nCardList/types';
 import * as materialsApi from '@/api/materials';
 import { useI18nConfig } from '@/composables/useI18nConfig';
 import type { CategoryI18n, MaterialCategory, MaterialCategoryPayload } from '@/types';
+import { useAuthStore } from '@/stores';
 
 const route = useRoute();
 const router = useRouter();
+
+const authStore = useAuthStore();
 
 const categoryId = computed(() => Number(route.params.id));
 const cardListRef = useTemplateRef('cardListRef');
@@ -46,7 +49,7 @@ const {
       parentId: data.parentId,
       name: data.name,
       sortOrder: data.sortOrder,
-      source: data.source,
+      source: authStore.user?.role ?? 'user',
       vendorKey: data.vendorKey,
       i18n: normalized,
     };

@@ -191,7 +191,7 @@ const onDelete = async (row: MaterialFeature) => {
       <!-- 操作列 -->
       <template #col-actions="{ row }">
         <el-button text type="primary" :icon="Edit" @click="openEdit(row)">编辑</el-button>
-        <el-button text type="primary" :icon="Setting" @click="goI18n(row)">国际化</el-button>
+        <el-button text type="warning" :icon="Setting" @click="goI18n(row)">国际化</el-button>
         <el-button text type="danger" :icon="Delete" @click="onDelete(row)">删除</el-button>
       </template>
     </pro-table>

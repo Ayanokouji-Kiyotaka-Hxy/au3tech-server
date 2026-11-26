@@ -8,8 +8,11 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { useRouter } from 'vue-router';
 import { getDictLabel } from '@/constants/dict';
 import { formatTime } from '@/utils/tools';
+import { useAuthStore } from '@/stores';
 
 const router = useRouter();
+
+const authStore = useAuthStore();
 
 const goI18n = (row: MaterialCategory) => {
   router.push({ name: 'MaterialCategoryI18n', params: { id: row.id } });
@@ -59,13 +62,6 @@ const fields: FormField[] = [
     placeholder: '数值越小越靠前',
   },
   {
-    prop: 'source',
-    label: '来源',
-    span: 12,
-    defaultValue: 'user',
-    placeholder: '如 admin / user, 默认 user',
-  },
-  {
     prop: 'vendorKey',
     label: '供应商 key',
     span: 12,
@@ -98,7 +94,7 @@ const openCreateRoot = () => {
 };
 
 const openCreateChild = (parentId: number) => {
-  currentEditId.value = parentId;
+  currentEditId.value = null;
   formInitial.value = { parentId };
   void nextTick(() => dialogRef.value?.open('create'));
 };
@@ -119,7 +115,7 @@ const onSubmit = async (
     parentId: data.parentId || null,
     name: data.name,
     sortOrder: data.sortOrder ?? 0,
-    source: data.source || 'user',
+    source: authStore.user?.role ?? 'user',
     vendorKey: data.vendorKey || null,
   };
 
@@ -249,52 +245,6 @@ onMounted(loadTree);
           style="width: 100%"
         />
       </template>
-      <!-- <template #field-i18n="{ model }">
-        <div class="i18n-editor">
-          <el-input
-            :model-value="model.i18n?.zh ?? ''"
-            placeholder="中文名称"
-            @update:model-value="(v: string) => setI18n(model, 'zh', v)"
-          >
-            <template #prepend>中文</template>
-          </el-input>
-          <el-input
-            :model-value="model.i18n?.en ?? ''"
-            placeholder="英文名称"
-            @update:model-value="(v: string) => setI18n(model, 'en', v)"
-          >
-            <template #prepend>英文</template>
-          </el-input>
-          <el-input
-            :model-value="model.i18n?.ja ?? ''"
-            placeholder="日文名称"
-            @update:model-value="(v: string) => setI18n(model, 'ja', v)"
-          >
-            <template #prepend>日文</template>
-          </el-input>
-          <el-input
-            :model-value="model.i18n?.fr ?? ''"
-            placeholder="法文名称"
-            @update:model-value="(v: string) => setI18n(model, 'fr', v)"
-          >
-            <template #prepend>法文</template>
-          </el-input>
-          <el-input
-            :model-value="model.i18n?.de ?? ''"
-            placeholder="德文名称"
-            @update:model-value="(v: string) => setI18n(model, 'de', v)"
-          >
-            <template #prepend>德文</template>
-          </el-input>
-          <el-input
-            :model-value="model.i18n?.ko ?? ''"
-            placeholder="韩文名称"
-            @update:model-value="(v: string) => setI18n(model, 'ko', v)"
-          >
-            <template #prepend>韩文</template>
-          </el-input>
-        </div>
-      </template> -->
     </form-dialog>
   </div>
 </template>

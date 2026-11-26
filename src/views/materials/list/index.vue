@@ -9,6 +9,7 @@ import {
   type SearchOption,
 } from '@/components';
 import { getDictLabel } from '@/constants/dict';
+import { useAuthStore } from '@/stores';
 import type {
   MaterialFeature,
   Material,
@@ -24,6 +25,8 @@ import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
 const router = useRouter();
+
+const authStore = useAuthStore();
 
 const goI18n = (row: Material) => {
   router.push({ name: 'MaterialI18n', params: { id: row.id } });
@@ -110,7 +113,7 @@ const columns: ProTableColumn<Material>[] = [
     width: 100,
     formatter: (r) => categoryMap.value.get(r.categoryId) ?? `#${r.categoryId}`,
   },
-  { prop: 'featureIds', label: '特性', minWidth: 150, slot: 'features' },
+  { prop: 'featureIds', label: '特性', minWidth: 300, slot: 'features' },
   { prop: 'locale', label: '国际化', width: 200, slot: 'locale' },
   {
     prop: 'schemeCount',
@@ -179,13 +182,6 @@ const fields: FormField[] = [
     slot: 'field-featureIds',
     defaultValue: [],
   },
-  {
-    prop: 'source',
-    label: '来源',
-    span: 12,
-    defaultValue: 'user',
-    placeholder: '如 admin / user, 默认 user',
-  },
 ];
 //#endregion
 
@@ -208,12 +204,14 @@ const onSubmit = async (
   data: MaterialPayload,
   ctx: { mode: 'create' | 'edit'; original?: Material },
 ) => {
+  console.log(authStore.user?.role ?? 'user');
+
   const payload: MaterialPayload = {
     categoryId: data.categoryId,
     name: data.name,
     brand: data.brand || '',
-    source: data.source ?? 'user',
-    thicknessMm: Number(data.thicknessMm) || 0,
+    source: authStore.user?.role ?? 'user',
+    thicknessMm: Number(data.thicknessMm),
     characteristics: data.characteristics || '',
     featureIds: data.featureIds || [],
     // 编辑时保留原方案（避免 PUT 全量覆盖语义下丢失）；新建时不传

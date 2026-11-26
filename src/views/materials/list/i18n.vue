@@ -8,9 +8,12 @@ import type { I18nField } from '@/components/I18nCardList/types';
 import * as materialsApi from '@/api/materials';
 import { useI18nConfig } from '@/composables/useI18nConfig';
 import type { Material, MaterialI18n, MaterialPayload, MaterialSchemePayload } from '@/types';
+import { useAuthStore } from '@/stores';
 
 const route = useRoute();
 const router = useRouter();
+
+const authStore = useAuthStore();
 
 const materialId = computed(() => Number(route.params.id));
 const cardListRef = useTemplateRef('cardListRef');
@@ -58,10 +61,9 @@ const {
     }
     const payload: MaterialPayload = {
       categoryId: data.categoryId,
-      source: data.source,
+      source: authStore.user?.role ?? 'user',
       name: data.name,
       brand: data.brand,
-      coverImageRef: data.coverImageRef,
       thicknessMm: data.thicknessMm,
       characteristics: data.characteristics,
       featureIds: data.featureIds,
@@ -127,17 +129,6 @@ function formatTime(t: string): string {
             formatTime(material.updatedAt)
           }}</el-descriptions-item>
           <el-descriptions-item label="方案数">{{ material.schemeCount }}</el-descriptions-item>
-          <el-descriptions-item label="封面" :span="3">
-            <el-image
-              v-if="material.coverImageRef"
-              :src="material.coverImageRef"
-              fit="contain"
-              class="cover-preview"
-              :preview-src-list="[material.coverImageRef]"
-              preview-teleported
-            />
-            <span v-else class="placeholder">—</span>
-          </el-descriptions-item>
         </el-descriptions>
       </el-card>
 
