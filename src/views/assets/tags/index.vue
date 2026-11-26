@@ -31,7 +31,7 @@ const columns: ProTableColumn<AssetTag>[] = [
 
 const searchFields: SearchField[] = [
   { prop: 'keyword', label: '关键词', type: 'input', placeholder: '标签名' },
-  { prop: 'locale', label: '语言', type: 'select', dictType: 'locale', width: 140 },
+  { prop: 'locale', label: '语言', type: 'select', dictType: 'locale', defaultValue: 'zh' },
 ];
 
 const requestTags = async (params: { keyword?: string; page: number; size: number }) => {

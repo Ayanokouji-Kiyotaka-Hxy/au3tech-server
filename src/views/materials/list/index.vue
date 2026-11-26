@@ -146,7 +146,7 @@ const searchFields = computed<SearchField[]>(() => [
     options: categoryOptions.value,
     width: 220,
   },
-  { prop: 'locale', label: '语言', type: 'select', dictType: 'locale', width: 140 },
+  { prop: 'locale', label: '语言', type: 'select', dictType: 'locale', defaultValue: 'zh' },
 ]);
 //#endregion
 

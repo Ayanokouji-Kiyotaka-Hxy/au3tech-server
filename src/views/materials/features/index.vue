@@ -41,7 +41,7 @@ const columns: ProTableColumn<MaterialFeature>[] = [
 
 const searchFields: SearchField[] = [
   { prop: 'keyword', label: '关键词', type: 'input' },
-  { prop: 'locale', label: '语言', type: 'select', dictType: 'locale' },
+  { prop: 'locale', label: '语言', type: 'select', dictType: 'locale', defaultValue: 'zh' },
 ];
 //#endregion
 

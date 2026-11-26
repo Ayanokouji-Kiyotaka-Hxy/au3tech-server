@@ -62,7 +62,7 @@ const searchFields = computed<SearchField[]>(() => [
     options: tagOptions.value,
     defaultValue: [],
   },
-  { prop: 'locale', label: '语言', type: 'select', dictType: 'locale', width: 140 },
+  { prop: 'locale', label: '语言', type: 'select', dictType: 'locale', defaultValue: 'zh' },
 ]);
 
 const goTagsPage = () => {
