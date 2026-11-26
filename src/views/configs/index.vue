@@ -146,7 +146,7 @@ onMounted(loadConfigs);
       title="机器配置"
       :fields="fields"
       :submit-handler="onSubmit"
-      width="760px"
+      width="900px"
     >
       <template #field-machineId="{ model, mode }">
         <el-input

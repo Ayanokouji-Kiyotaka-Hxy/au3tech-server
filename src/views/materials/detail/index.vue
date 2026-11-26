@@ -339,7 +339,7 @@ function formatTime(t: string): string {
       title="工艺方案"
       :fields="schemeFields"
       :submit-handler="onSubmitScheme"
-      width="720px"
+      width="900px"
     >
       <template #field-machine="{ model }">
         <el-select v-model="model.machineId" placeholder="请选择机器型号">
