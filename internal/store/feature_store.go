@@ -176,16 +176,20 @@ func (s *MySQLStore) UpdateFeature(ctx context.Context, feature *model.MaterialF
 				return ErrNotFound
 			}
 		}
+
 		// 清理并重插多语言
-		if err := tx.Exec("DELETE FROM material_feature_i18n WHERE feature_id = ?", feature.ID).Error; err != nil {
-			return err
-		}
-		for locale, i18n := range feature.I18n {
-			err := tx.Exec("INSERT INTO material_feature_i18n (feature_id, locale, content, description) VALUES (?, ?, ?, ?)",
-				feature.ID, locale, i18n.Content, i18n.Description).Error
-			if err != nil {
+		if feature.I18n != nil {
+			if err := tx.Exec("DELETE FROM material_feature_i18n WHERE feature_id = ?", feature.ID).Error; err != nil {
 				return err
 			}
+			for locale, i18n := range feature.I18n {
+				err := tx.Exec("INSERT INTO material_feature_i18n (feature_id, locale, content, description) VALUES (?, ?, ?, ?)",
+					feature.ID, locale, i18n.Content, i18n.Description).Error
+				if err != nil {
+					return err
+				}
+			}
+
 		}
 		return nil
 	})

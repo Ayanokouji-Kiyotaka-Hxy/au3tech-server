@@ -42,6 +42,16 @@ func (s *MySQLStore) CreateCategory(ctx context.Context, c *model.MaterialCatego
 // * 更新分类
 func (s *MySQLStore) UpdateCategory(ctx context.Context, c *model.MaterialCategory) error {
 	return s.gormDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 先取旧记录，判断 name 是否变化
+		var old model.MaterialCategory
+		if err := tx.Select("id", "name").Where("id = ?", c.ID).First(&old).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrNotFound
+			}
+			return err
+		}
+		nameChanged := old.Name != c.Name
+
 		updates := map[string]interface{}{
 			"parent_id":  c.ParentID,
 			"name":       c.Name,
@@ -53,17 +63,27 @@ func (s *MySQLStore) UpdateCategory(ctx context.Context, c *model.MaterialCatego
 			return ErrNotFound
 		}
 
-		// 清空旧 i18n
-		if err := tx.Exec("DELETE FROM category_i18n WHERE category_id = ?", c.ID).Error; err != nil {
-			return err
-		}
-		// 插入新 i18n
-		for loc, i18n := range c.I18n {
-			err := tx.Exec("INSERT INTO category_i18n (category_id, locale, name) VALUES (?, ?, ?)", c.ID, loc, i18n.Name).Error
-			if err != nil {
+		// 需要清空翻译的情形：name 变化，或调用方显式传了新的 I18n
+		if nameChanged {
+			if err := tx.Exec("DELETE FROM category_i18n WHERE category_id = ?", c.ID).Error; err != nil {
 				return err
 			}
 		}
+
+		if c.I18n != nil {
+			// 清空旧 i18n
+			if err := tx.Exec("DELETE FROM category_i18n WHERE category_id = ?", c.ID).Error; err != nil {
+				return err
+			}
+			// 插入新 i18n
+			for loc, i18n := range c.I18n {
+				err := tx.Exec("INSERT INTO category_i18n (category_id, locale, name) VALUES (?, ?, ?)", c.ID, loc, i18n.Name).Error
+				if err != nil {
+					return err
+				}
+			}
+		}
+
 		return nil
 	})
 }

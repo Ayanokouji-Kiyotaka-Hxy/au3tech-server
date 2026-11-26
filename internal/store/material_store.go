@@ -140,6 +140,17 @@ func (s *MySQLStore) UpdateMaterial(ctx context.Context, m *model.Material) erro
 	}
 	defer tx.Rollback()
 
+	// 先取旧 name（顺便确认记录存在），判断 name 是否变化
+	var oldName string
+	err = tx.QueryRowContext(ctx, "SELECT name FROM materials WHERE id = ?", m.ID).Scan(&oldName)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	nameChanged := oldName != m.Name
+
 	// 更新主表
 	res, err := tx.ExecContext(
 		ctx,
@@ -154,6 +165,13 @@ func (s *MySQLStore) UpdateMaterial(ctx context.Context, m *model.Material) erro
 		var exists int
 		if err := tx.QueryRowContext(ctx, "SELECT 1 FROM materials WHERE id = ?", m.ID).Scan(&exists); err != nil {
 			return ErrNotFound
+		}
+	}
+
+	// 需要清空翻译的情形：name 变化，或调用方显式传了新的 I18n
+	if nameChanged {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM material_i18n WHERE material_id = ?", m.ID); err != nil {
+			return err
 		}
 	}
 

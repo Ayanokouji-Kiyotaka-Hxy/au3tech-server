@@ -63,6 +63,7 @@ func (h *MaterialHandler) Register(mux *http.ServeMux) {
 type CreateCategoryRequest struct {
 	ParentID  *int                          `json:"parentId"`
 	Name      string                        `json:"name"`
+	Source    string                        `json:"source"`
 	SortOrder int                           `json:"sortOrder"`
 	I18n      map[string]model.CategoryI18n `json:"i18n"`
 }
@@ -78,6 +79,7 @@ func (h *MaterialHandler) createCategory(w http.ResponseWriter, r *http.Request)
 	c := &model.MaterialCategory{
 		ParentID:  req.ParentID,
 		Name:      req.Name,
+		Source:    req.Source,
 		SortOrder: req.SortOrder,
 		I18n:      req.I18n,
 	}
@@ -108,6 +110,7 @@ func (h *MaterialHandler) updateCategory(w http.ResponseWriter, r *http.Request)
 		ID:        id,
 		ParentID:  req.ParentID,
 		Name:      req.Name,
+		Source:    req.Source,
 		SortOrder: req.SortOrder,
 		I18n:      req.I18n,
 	}
@@ -291,6 +294,7 @@ type CreateMaterialRequest struct {
 	CategoryID      int                           `json:"categoryId"`
 	Name            string                        `json:"name"`
 	Brand           *string                       `json:"brand"`
+	Source          string                        `json:"source"`
 	ThicknessMm     *float64                      `json:"thicknessMm"`
 	Characteristics *string                       `json:"characteristics"`
 	I18n            map[string]model.MaterialI18n `json:"i18n"`
@@ -311,6 +315,7 @@ func (h *MaterialHandler) createMaterial(w http.ResponseWriter, r *http.Request)
 		CategoryID:      req.CategoryID,
 		Name:            req.Name,
 		Brand:           req.Brand,
+		Source:          req.Source,
 		ThicknessMm:     req.ThicknessMm,
 		Characteristics: req.Characteristics,
 		I18n:            req.I18n,
@@ -353,6 +358,7 @@ func (h *MaterialHandler) updateMaterial(w http.ResponseWriter, r *http.Request)
 		ID:              id,
 		CategoryID:      req.CategoryID,
 		Name:            req.Name,
+		Source:          req.Source,
 		Brand:           req.Brand,
 		ThicknessMm:     req.ThicknessMm,
 		Characteristics: req.Characteristics,
