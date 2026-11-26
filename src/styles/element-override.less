@@ -234,6 +234,26 @@ html[data-theme='dark'] body {
   border-radius: 4px;
 }
 
+// el-table：斑马纹取 --el-fill-color-lighter，Element Plus 的 hover 取
+// --el-table-row-hover-bg-color（默认回落到 --el-fill-color-light），项目里两者都映射到
+// --color-bg-hover，导致 hover 与其中一条条纹完全同色。这里只在表格作用域内把 hover
+// 改为主色淡染，与两种条纹底色都能拉开差异，同时不影响其他组件的填充色。
+html[data-theme='light'] .el-table {
+  --el-table-row-hover-bg-color: color-mix(
+    in srgb,
+    var(--color-primary) 12%,
+    var(--color-bg-container)
+  );
+}
+
+html[data-theme='dark'] .el-table {
+  --el-table-row-hover-bg-color: color-mix(
+    in srgb,
+    var(--color-primary) 20%,
+    var(--color-bg-container)
+  );
+}
+
 // 分页：el-pagination 自带的变量声明选择器权重与组件同级，
 // 后加载的 element-plus 样式会覆盖，这里用主题前缀提高权重
 html[data-theme='light'] .el-pagination,
