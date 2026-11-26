@@ -137,6 +137,16 @@ func (s *MySQLStore) DeleteTag(ctx context.Context, id int) (bool, error) {
 // * 更新标签
 func (s *MySQLStore) UpdateTag(ctx context.Context, tag *model.AssetTag) error {
 	return s.gormDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 先取旧 name（顺便确认记录存在），判断 name 是否变化
+		var old model.AssetTag
+		if err := tx.Select("id", "name").Where("id = ?", tag.ID).First(&old).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrNotFound
+			}
+			return err
+		}
+		nameChanged := old.Name != tag.Name
+
 		updates := map[string]interface{}{
 			"name": tag.Name,
 		}
@@ -151,12 +161,15 @@ func (s *MySQLStore) UpdateTag(ctx context.Context, tag *model.AssetTag) error {
 				return ErrNotFound
 			}
 		}
-		// 未传 i18n 时保留原有多语言数据，传了则整体覆盖
-		if tag.I18n != nil {
+
+		if nameChanged || tag.I18n != nil {
 			if err := tx.Exec("DELETE FROM asset_tag_i18n WHERE tag_id = ?", tag.ID).Error; err != nil {
 				return err
 			}
+		}
 
+		// 未传 i18n 时保留原有多语言数据，传了则整体覆盖
+		if tag.I18n != nil {
 			for locale, i18n := range tag.I18n {
 				err := tx.Exec("INSERT INTO asset_tag_i18n (tag_id, locale, name) VALUES (?, ?, ?)",
 					tag.ID, locale, i18n.Name).Error
@@ -352,6 +365,16 @@ func (s *MySQLStore) DeleteAsset(ctx context.Context, id int) (bool, error) {
 // * 更新素材
 func (s *MySQLStore) UpdateAsset(ctx context.Context, asset *model.DesignAsset) error {
 	return s.gormDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 先取旧 name（顺便确认记录存在），判断 name 是否变化
+		var old model.DesignAsset
+		if err := tx.Select("id", "name").Where("id = ?", asset.ID).First(&old).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrNotFound
+			}
+			return err
+		}
+		nameChanged := old.Name != asset.Name
+
 		// 更新主表
 		// 为了避免误覆盖 created_at 时间，我们使用 map 来指定更新的字段
 		updates := map[string]interface{}{
@@ -402,13 +425,18 @@ func (s *MySQLStore) UpdateAsset(ctx context.Context, asset *model.DesignAsset) 
 			}
 		}
 
-		if err := tx.Table("design_asset_i18n").Where("asset_id = ?", asset.ID).Delete(nil).Error; err != nil {
-			return err
+		if nameChanged || asset.I18n != nil {
+			if err := tx.Table("design_asset_i18n").Where("asset_id = ?", asset.ID).Delete(nil).Error; err != nil {
+				return err
+			}
 		}
 
-		if len(asset.I18n) > 0 {
+		if asset.I18n != nil {
 			for loc, i18n := range asset.I18n {
-				tx.Exec("INSERT INTO design_asset_i18n (asset_id, locale, name) VALUES (?, ?, ?)", asset.ID, loc, i18n.Name)
+				if err := tx.Exec("INSERT INTO design_asset_i18n (asset_id, locale, name) VALUES (?, ?, ?)",
+					asset.ID, loc, i18n.Name).Error; err != nil {
+					return err
+				}
 			}
 		}
 

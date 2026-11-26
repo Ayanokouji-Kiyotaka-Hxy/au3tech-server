@@ -169,7 +169,7 @@ func (s *MySQLStore) UpdateMaterial(ctx context.Context, m *model.Material) erro
 	}
 
 	// 需要清空翻译的情形：name 变化，或调用方显式传了新的 I18n
-	if nameChanged {
+	if nameChanged || m.I18n != nil {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM material_i18n WHERE material_id = ?", m.ID); err != nil {
 			return err
 		}
@@ -177,9 +177,6 @@ func (s *MySQLStore) UpdateMaterial(ctx context.Context, m *model.Material) erro
 
 	// 更新多语言表
 	if m.I18n != nil {
-		if _, err := tx.Exec("DELETE FROM material_i18n WHERE material_id = ?", m.ID); err != nil {
-			return err
-		}
 		for loc, i18n := range m.I18n {
 			_, err := tx.Exec("INSERT INTO material_i18n (material_id, locale, name) VALUES (?, ?, ?)", m.ID, loc, i18n.Name)
 			if err != nil {

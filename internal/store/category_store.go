@@ -64,17 +64,13 @@ func (s *MySQLStore) UpdateCategory(ctx context.Context, c *model.MaterialCatego
 		}
 
 		// 需要清空翻译的情形：name 变化，或调用方显式传了新的 I18n
-		if nameChanged {
+		if nameChanged || c.I18n != nil {
 			if err := tx.Exec("DELETE FROM category_i18n WHERE category_id = ?", c.ID).Error; err != nil {
 				return err
 			}
 		}
 
 		if c.I18n != nil {
-			// 清空旧 i18n
-			if err := tx.Exec("DELETE FROM category_i18n WHERE category_id = ?", c.ID).Error; err != nil {
-				return err
-			}
 			// 插入新 i18n
 			for loc, i18n := range c.I18n {
 				err := tx.Exec("INSERT INTO category_i18n (category_id, locale, name) VALUES (?, ?, ?)", c.ID, loc, i18n.Name).Error

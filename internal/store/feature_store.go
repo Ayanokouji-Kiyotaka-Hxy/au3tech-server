@@ -159,6 +159,16 @@ func (s *MySQLStore) CreateFeature(ctx context.Context, feature *model.MaterialF
 // * 更新特性
 func (s *MySQLStore) UpdateFeature(ctx context.Context, feature *model.MaterialFeature) error {
 	return s.gormDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 先取旧 content（顺便确认记录存在），判断是否变化
+		var old model.MaterialFeature
+		if err := tx.Select("id", "content").Where("id = ?", feature.ID).First(&old).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrNotFound
+			}
+			return err
+		}
+		contentChanged := old.Content != feature.Content
+
 		updates := map[string]interface{}{
 			"content":    feature.Content,
 			"icon_url":   feature.IconURL,
@@ -177,11 +187,14 @@ func (s *MySQLStore) UpdateFeature(ctx context.Context, feature *model.MaterialF
 			}
 		}
 
-		// 清理并重插多语言
-		if feature.I18n != nil {
+		if contentChanged || feature.I18n != nil {
 			if err := tx.Exec("DELETE FROM material_feature_i18n WHERE feature_id = ?", feature.ID).Error; err != nil {
 				return err
 			}
+		}
+
+		// 清理并重插多语言
+		if feature.I18n != nil {
 			for locale, i18n := range feature.I18n {
 				err := tx.Exec("INSERT INTO material_feature_i18n (feature_id, locale, content, description) VALUES (?, ?, ?, ?)",
 					feature.ID, locale, i18n.Content, i18n.Description).Error
