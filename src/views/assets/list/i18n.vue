@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { assetsApi } from '@/api';
-import { I18nCardList, type I18nField } from '@/components';
+import { DictTag, I18nCardList, type I18nField } from '@/components';
 import { useI18nConfig } from '@/composables/useI18nConfig';
 import type { AssetI18n, DesignAsset, DesignAssetPayload } from '@/types';
 import { formatSize, formatTime } from '@/utils/tools';
@@ -90,7 +90,7 @@ const goBack = () => {
           <el-descriptions-item label="素材 ID">{{ asset.id }}</el-descriptions-item>
           <el-descriptions-item label="名称">{{ asset.name }}</el-descriptions-item>
           <el-descriptions-item label="类型">
-            {{ asset.type ? asset.type.toUpperCase() : '—' }}
+            <dict-tag type="assetType" :value="asset.type" />
           </el-descriptions-item>
           <el-descriptions-item label="缩略图">
             <el-image

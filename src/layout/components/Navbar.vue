@@ -5,6 +5,7 @@ import { ArrowDown, Expand, Fold, SwitchButton, User } from '@element-plus/icons
 import { useAppStore, type ThemeMode } from '@/stores';
 import { useAuthStore } from '@/stores/auth';
 import Breadcrumb from './Breadcrumb.vue';
+import { DictTag } from '@/components';
 
 const router = useRouter();
 const appStore = useAppStore();
@@ -45,9 +46,7 @@ const onThemeCommand = (mode: ThemeMode) => {
     </div>
 
     <div class="navbar-right">
-      <el-tag size="small" type="success" effect="plain">
-        {{ authStore.user?.role ?? 'user' }}
-      </el-tag>
+      <dict-tag type="role" :value="authStore.user?.role ?? 'user'" />
 
       <!-- 主体下拉框 -->
       <el-dropdown trigger="click" @command="onThemeCommand">

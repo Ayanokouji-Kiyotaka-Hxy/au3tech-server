@@ -4,16 +4,19 @@ import { useAuthStore } from '@/stores/auth';
 import type { DashboardStats } from '@/types';
 import {
   Box,
+  CollectionTag,
   FolderOpened,
   Picture,
   PriceTag,
   Refresh,
   Setting,
+  Star,
   User,
 } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { computed, onMounted, ref, type Component } from 'vue';
 import { useRouter } from 'vue-router';
+import { DictTag } from '@/components';
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -77,9 +80,11 @@ interface QuickEntry {
 }
 
 const quickEntries: QuickEntry[] = [
-  { label: '素材管理', icon: Picture, routeName: 'Assets' },
+  { label: '素材列表', icon: Picture, routeName: 'Assets' },
+  { label: '素材标签', icon: Star, routeName: 'AssetTags' },
   { label: '材料列表', icon: Box, routeName: 'Materials' },
   { label: '材料分类', icon: FolderOpened, routeName: 'MaterialCategories' },
+  { label: '材料特性', icon: CollectionTag, routeName: 'MaterialFeatures' },
   { label: '机器配置', icon: Setting, routeName: 'Configs' },
   { label: '用户管理', icon: User, routeName: 'Users' },
 ];
@@ -185,9 +190,7 @@ onMounted(fetchStats);
               {{ authStore.user?.email || '-' }}
             </el-descriptions-item>
             <el-descriptions-item label="角色">
-              <el-tag :type="authStore.isAdmin ? 'danger' : 'info'" size="small">
-                {{ authStore.user?.role ?? '-' }}
-              </el-tag>
+              <dict-tag type="role" :value="authStore.user?.role ?? 'user'" />
             </el-descriptions-item>
             <el-descriptions-item label="浏览器">{{ browserInfo }}</el-descriptions-item>
           </el-descriptions>
