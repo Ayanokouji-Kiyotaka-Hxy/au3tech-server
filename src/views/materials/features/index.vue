@@ -7,6 +7,7 @@ import {
   type ProTableColumn,
   type SearchField,
   type FormField,
+  OverflowTooltip,
 } from '@/components';
 import type { MaterialFeature, MaterialFeaturePayload } from '@/types';
 import { formatTime, localeLabel } from '@/utils/tools';
@@ -160,8 +161,10 @@ const onDelete = async (row: MaterialFeature) => {
 
       <!-- 描述列 -->
       <template #col-description="{ row }">
-        <span v-if="row.description" class="desc">{{ row.description }}</span>
-        <span v-else class="placeholder">—</span>
+        <overflow-tooltip v-if="row.description" :content="row.description">
+          {{ row.description }}
+        </overflow-tooltip>
+        <span v-else class="placeholder">-</span>
       </template>
 
       <!-- 国际化列 -->
@@ -225,6 +228,14 @@ const onDelete = async (row: MaterialFeature) => {
     font-size: @font-size-sm;
     white-space: pre-wrap;
     word-break: break-word;
+
+    display: -webkit-box; /* 必须是 -webkit-box */
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2; /* 最多 2 行 */
+    line-clamp: 2; /* 标准属性，兼容未来 */
+    overflow: hidden; /* 必须 */
+    word-break: break-word; /* 长英文/URL 也能换行 */
+    line-height: 1.5; /* 行高要有明确值，便于算高度 */
   }
 
   .placeholder {
