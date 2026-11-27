@@ -27,3 +27,6 @@ Thumbs.db
 
 # 上传的文件
 uploads/
+
+# 前端文件
+web/
