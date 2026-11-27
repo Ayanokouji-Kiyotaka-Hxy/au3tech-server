@@ -6,6 +6,7 @@ import (
 	"goserver/internal/model"
 	"goserver/internal/store"
 	"image"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -215,12 +216,14 @@ func fillAssetInfo(asset *model.DesignAsset) {
 
 // deletePhysicalFile 删除磁盘文件
 func deletePhysicalFile(fileURL string) {
-	if fileURL == "" {
+	filename := strings.TrimPrefix(fileURL, "/uploads/")
+	if filename == "" || filename == fileURL || filename != filepath.Base(filename) {
 		return
 	}
-	filename := filepath.Base(fileURL)
 	filePath := filepath.Join("./uploads", filename)
-	_ = os.Remove(filePath) // 忽略错误
+	if err := os.Remove(filePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("failed to delete uploaded file", "path", filePath, "error", err)
+	}
 }
 
 // generateThumbnail 自动生成缩略图，返回缩略图的 URL

@@ -14,6 +14,7 @@ type FeatureStore interface {
 	CreateFeature(ctx context.Context, feature *model.MaterialFeature) error
 	UpdateFeature(ctx context.Context, feature *model.MaterialFeature) error
 	DeleteFeature(ctx context.Context, featureID int) (bool, error)
+	CountUploadFileReferences(ctx context.Context, fileURL string, excludeFeatureID int) (int64, error)
 }
 
 var _ FeatureStore = (*MySQLStore)(nil)
@@ -212,4 +213,17 @@ func (s *MySQLStore) UpdateFeature(ctx context.Context, feature *model.MaterialF
 func (s *MySQLStore) DeleteFeature(ctx context.Context, featureID int) (bool, error) {
 	res := s.gormDB.WithContext(ctx).Delete(&model.MaterialFeature{}, featureID)
 	return res.RowsAffected > 0, res.Error
+}
+
+// * 统计仍引用该上传文件的记录数（排除指定特性）
+func (s *MySQLStore) CountUploadFileReferences(ctx context.Context, fileURL string, excludeFeatureID int) (int64, error) {
+	var count int64
+	err := s.gormDB.WithContext(ctx).Raw(`
+		SELECT
+			(SELECT COUNT(*) FROM material_features WHERE id <> ? AND (icon_url = ? OR detail_url = ?)) +
+			(SELECT COUNT(*) FROM design_assets WHERE file_url = ? OR thumbnail = ?) +
+			(SELECT COUNT(*) FROM material_schemes WHERE effect_image_ref = ?)`,
+		excludeFeatureID, fileURL, fileURL, fileURL, fileURL, fileURL,
+	).Scan(&count).Error
+	return count, err
 }

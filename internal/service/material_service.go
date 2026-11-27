@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"goserver/internal/model"
 	"goserver/internal/store"
+	"log/slog"
+	"strings"
 
 	"github.com/go-sql-driver/mysql"
 )
@@ -49,11 +51,29 @@ func (s *FeatureService) UpdateFeature(ctx context.Context, f *model.MaterialFea
 	if f.Content == "" {
 		return errors.New("content is required")
 	}
-	return s.store.UpdateFeature(ctx, f)
+	old, err := s.store.GetFeatureByID(ctx, f.ID, "")
+	if err != nil {
+		return err
+	}
+	if err := s.store.UpdateFeature(ctx, f); err != nil {
+		return err
+	}
+
+	// 图标被清空或替换后，清理不再使用的旧文件
+	oldIcon := old.IconURL
+	if oldIcon != nil && f.IconURL != nil && *oldIcon == *f.IconURL {
+		oldIcon = nil
+	}
+	s.cleanupFeatureIcon(ctx, oldIcon, f.ID)
+	return nil
 }
 
 // * 删除特性
 func (s *FeatureService) DeleteFeature(ctx context.Context, id int) error {
+	feature, err := s.store.GetFeatureByID(ctx, id, "")
+	if err != nil {
+		return err
+	}
 	ok, err := s.store.DeleteFeature(ctx, id)
 	if err != nil {
 		return err
@@ -61,7 +81,24 @@ func (s *FeatureService) DeleteFeature(ctx context.Context, id int) error {
 	if !ok {
 		return store.ErrNotFound
 	}
+	s.cleanupFeatureIcon(ctx, feature.IconURL, -1)
 	return nil
+}
+
+// cleanupFeatureIcon 在无其他记录引用时删除特性上传的图标文件
+func (s *FeatureService) cleanupFeatureIcon(ctx context.Context, iconURL *string, excludeFeatureID int) {
+	if iconURL == nil || !strings.HasPrefix(*iconURL, "/uploads/") {
+		return
+	}
+	count, err := s.store.CountUploadFileReferences(ctx, *iconURL, excludeFeatureID)
+	if err != nil {
+		slog.Warn("failed to check feature icon references", "url", *iconURL, "error", err)
+		return
+	}
+	if count > 0 {
+		return
+	}
+	deletePhysicalFile(*iconURL)
 }
 
 // ! ----- 材料 -----
