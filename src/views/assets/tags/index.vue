@@ -24,6 +24,13 @@ const columns: ProTableColumn<AssetTag>[] = [
   { type: 'index', label: '#', width: 60, align: 'center' },
   { prop: 'id', label: 'ID', width: 100, align: 'center' },
   { prop: 'name', label: '标签名', minWidth: 200, showOverflowTooltip: true },
+  {
+    prop: 'assetCount',
+    label: '素材个数',
+    width: 100,
+    align: 'center',
+    formatter: (r) => r.assetCount ?? 0,
+  },
   { prop: 'locale', label: '国际化', width: 160, slot: 'locale' },
   { prop: 'createdAt', label: '创建时间', width: 160, formatter: (r) => formatTime(r.createdAt) },
   { label: '操作', width: 300, fixed: 'right', align: 'center', slot: 'actions' },
@@ -35,13 +42,12 @@ const searchFields: SearchField[] = [
 ];
 
 const requestTags = async (params: { keyword?: string; page: number; size: number }) => {
-  const all = await assetsApi.listTags(params);
-  const kw = (params.keyword || '').trim().toLocaleLowerCase();
-  const filtered = kw ? all.filter((t) => t.name.toLowerCase().includes(kw)) : all;
+  // 关键词过滤交由后端处理（含标签名、i18n 名与命中素材的标签）
+  const all = await assetsApi.listTags({ ...params, withCount: true });
   const start = (params.page - 1) * params.size;
   return {
-    data: filtered.slice(start, start + params.size),
-    total: filtered.length,
+    data: all.slice(start, start + params.size),
+    total: all.length,
     page: params.page,
     size: params.size,
   };
