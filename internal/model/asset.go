@@ -14,6 +14,11 @@ type AssetTag struct {
 
 	Locale []string           `json:"locale" gorm:"-"`
 	I18n   map[string]TagI18n `json:"i18n" gorm:"-"`
+
+	// 仅在 withCount=true 时返回
+	AssetCount *int `json:"assetCount,omitempty" gorm:"-"`
+	// 仅在 keyword 非空时返回：tagName / assetName
+	MatchedBy *string `json:"matchedBy,omitempty" gorm:"-"`
 }
 
 type TagI18n struct {
@@ -36,6 +41,9 @@ type DesignAsset struct {
 
 	Locale []string             `json:"locale" gorm:"-"`
 	I18n   map[string]AssetI18n `json:"i18n" gorm:"-"`
+
+	// 仅在 searchFields 包含 tag 且 keyword 非空时返回命中的标签 ID
+	MatchedTagIDs []int `json:"matchedTagIds,omitempty" gorm:"-"`
 }
 
 type AssetI18n struct {

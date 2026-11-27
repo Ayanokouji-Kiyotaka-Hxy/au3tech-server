@@ -40,8 +40,8 @@ func (s *AssetService) CreateTag(ctx context.Context, tag *model.AssetTag) (*mod
 }
 
 // * 获取标签列表
-func (s *AssetService) ListTags(ctx context.Context, locale string) ([]model.AssetTag, error) {
-	return s.store.ListTags(ctx, locale)
+func (s *AssetService) ListTags(ctx context.Context, locale, keyword string, withCount bool) ([]model.AssetTag, error) {
+	return s.store.ListTags(ctx, locale, keyword, withCount)
 }
 
 // * 获取标签详情
@@ -97,15 +97,45 @@ func (s *AssetService) CreateAsset(ctx context.Context, asset *model.DesignAsset
 }
 
 // * 获取素材列表
-func (s *AssetService) ListAssets(ctx context.Context, tagIDs []int, assetType, keyword, locale string, page, size int) ([]model.DesignAsset, int, error) {
+func (s *AssetService) ListAssets(ctx context.Context, tagIDs []int, assetType, keyword, locale, tagMatch, searchFields string, page, size int) ([]model.DesignAsset, int, error) {
 	if page < 1 {
 		page = 1
 	}
 	if size < 1 || size > 100 {
 		size = 20
 	}
+	if tagMatch != "any" {
+		tagMatch = "all"
+	}
+	searchFields = normalizeSearchFields(searchFields)
 
-	return s.store.ListAssets(ctx, tagIDs, assetType, keyword, locale, page, size)
+	return s.store.ListAssets(ctx, tagIDs, assetType, keyword, locale, tagMatch, searchFields, page, size)
+}
+
+// normalizeSearchFields 归一化 keyword 匹配范围：只接受 name / tag / name,tag，非法值回退为 name
+func normalizeSearchFields(fields string) string {
+	if fields == "" {
+		return "name"
+	}
+
+	hasName, hasTag := false, false
+	for _, field := range strings.Split(fields, ",") {
+		switch strings.ToLower(strings.TrimSpace(field)) {
+		case "name":
+			hasName = true
+		case "tag":
+			hasTag = true
+		}
+	}
+
+	switch {
+	case hasName && hasTag:
+		return "name,tag"
+	case hasTag:
+		return "tag"
+	default:
+		return "name"
+	}
 }
 
 // * 获取素材详情

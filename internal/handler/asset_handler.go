@@ -64,8 +64,12 @@ func (h *AssetHandler) createTag(w http.ResponseWriter, r *http.Request) {
 
 // * 获取标签列表
 func (h *AssetHandler) listTags(w http.ResponseWriter, r *http.Request) {
-	locale := r.URL.Query().Get("locale")
-	tags, err := h.svc.ListTags(r.Context(), locale)
+	q := r.URL.Query()
+	locale := q.Get("locale")
+	keyword := q.Get("keyword")
+	withCount, _ := strconv.ParseBool(q.Get("withCount"))
+
+	tags, err := h.svc.ListTags(r.Context(), locale, keyword, withCount)
 	if err != nil {
 		slog.Error("failed to list tags", "error", err)
 		response.Error(w, http.StatusInternalServerError, "internal server error")
@@ -203,8 +207,10 @@ func (h *AssetHandler) listAssets(w http.ResponseWriter, r *http.Request) {
 	size, _ := strconv.Atoi(q.Get("size"))
 
 	locale := q.Get("locale")
+	tagMatch := q.Get("tagMatch")
+	searchFields := q.Get("searchFields")
 
-	assets, total, err := h.svc.ListAssets(r.Context(), tagIDs, assetType, keyword, locale, page, size)
+	assets, total, err := h.svc.ListAssets(r.Context(), tagIDs, assetType, keyword, locale, tagMatch, searchFields, page, size)
 	if err != nil {
 		slog.Error("failed to list assets", "error", err)
 		response.Error(w, http.StatusInternalServerError, "internal error")

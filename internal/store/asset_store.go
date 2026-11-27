@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"goserver/internal/model"
+	"strings"
 
 	"gorm.io/gorm"
 )
@@ -12,14 +13,14 @@ import (
 type AssetStore interface {
 	// * 标签
 	CreateTag(ctx context.Context, tag *model.AssetTag) error
-	ListTags(ctx context.Context, locale string) ([]model.AssetTag, error)
+	ListTags(ctx context.Context, locale, keyword string, withCount bool) ([]model.AssetTag, error)
 	GetTagByID(ctx context.Context, id int, locale string) (*model.AssetTag, error)
 	DeleteTag(ctx context.Context, id int) (bool, error)
 	UpdateTag(ctx context.Context, tag *model.AssetTag) error
 
 	// * 素材
 	CreateAsset(ctx context.Context, asset *model.DesignAsset) error
-	ListAssets(ctx context.Context, tagIDs []int, assetType, keyword, locale string, page, size int) ([]model.DesignAsset, int, error)
+	ListAssets(ctx context.Context, tagIDs []int, assetType, keyword, locale, tagMatch, searchFields string, page, size int) ([]model.DesignAsset, int, error)
 	GetAssetByID(ctx context.Context, id int, locale string) (*model.DesignAsset, error)
 	DeleteAsset(ctx context.Context, id int) (bool, error)
 	UpdateAsset(ctx context.Context, asset *model.DesignAsset) error
@@ -48,12 +49,78 @@ func (s *MySQLStore) CreateTag(ctx context.Context, tag *model.AssetTag) error {
 	})
 }
 
-// * 获取标签列表
-func (s *MySQLStore) ListTags(ctx context.Context, locale string) ([]model.AssetTag, error) {
-	var tags []model.AssetTag
+// queryTagIDsByKeyword 按标签名或任意 i18n 名模糊匹配标签 ID
+func (s *MySQLStore) queryTagIDsByKeyword(ctx context.Context, keyword string) ([]int, error) {
+	pattern := "%" + keyword + "%"
+	i18nSub := s.gormDB.WithContext(ctx).
+		Table("asset_tag_i18n").
+		Select("tag_id").
+		Where("name LIKE ?", pattern)
+
+	var ids []int
 	err := s.gormDB.WithContext(ctx).
-		Order("LOWER(CONVERT(name USING gbk)) ASC, id DESC").
-		Find(&tags).Error
+		Model(&model.AssetTag{}).
+		Where("name LIKE ? OR id IN (?)", pattern, i18nSub).
+		Pluck("id", &ids).Error
+	return ids, err
+}
+
+// * 获取标签列表
+func (s *MySQLStore) ListTags(ctx context.Context, locale, keyword string, withCount bool) ([]model.AssetTag, error) {
+	keyword = strings.TrimSpace(keyword)
+	matchedByName := make(map[int]bool)
+	matchedByAsset := make(map[int]bool)
+
+	if keyword != "" {
+		nameHits, err := s.queryTagIDsByKeyword(ctx, keyword)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range nameHits {
+			matchedByName[id] = true
+		}
+
+		// 素材名命中时，返回其关联标签并标记 assetName
+		var assetHits []int
+		if err := s.gormDB.WithContext(ctx).
+			Model(&model.DesignAsset{}).
+			Where("name LIKE ?", "%"+keyword+"%").
+			Pluck("id", &assetHits).Error; err != nil {
+			return nil, err
+		}
+		if len(assetHits) > 0 {
+			var tagHits []int
+			if err := s.gormDB.WithContext(ctx).
+				Table("design_asset_tags").
+				Where("asset_id IN ?", assetHits).
+				Pluck("tag_id", &tagHits).Error; err != nil {
+				return nil, err
+			}
+			for _, id := range tagHits {
+				matchedByAsset[id] = true
+			}
+		}
+	}
+
+	db := s.gormDB.WithContext(ctx).Model(&model.AssetTag{})
+	if keyword != "" {
+		ids := make([]int, 0, len(matchedByName)+len(matchedByAsset))
+		for id := range matchedByName {
+			ids = append(ids, id)
+		}
+		for id := range matchedByAsset {
+			if !matchedByName[id] {
+				ids = append(ids, id)
+			}
+		}
+		if len(ids) == 0 {
+			return []model.AssetTag{}, nil
+		}
+		db = db.Where("id IN ?", ids)
+	}
+
+	var tags []model.AssetTag
+	err := db.Order("LOWER(CONVERT(name USING gbk)) ASC, id DESC").Find(&tags).Error
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +129,7 @@ func (s *MySQLStore) ListTags(ctx context.Context, locale string) ([]model.Asset
 		return []model.AssetTag{}, nil
 	}
 
-	var tagIDs []int
+	tagIDs := make([]int, 0, len(tags))
 	for _, t := range tags {
 		tagIDs = append(tagIDs, t.ID)
 	}
@@ -92,6 +159,40 @@ func (s *MySQLStore) ListTags(ctx context.Context, locale string) ([]model.Asset
 		}
 		tags[i].Locale = locales
 		tags[i].Name = finalName
+
+		if keyword != "" {
+			if matchedByName[tags[i].ID] {
+				matched := "tagName"
+				tags[i].MatchedBy = &matched
+			} else if matchedByAsset[tags[i].ID] {
+				matched := "assetName"
+				tags[i].MatchedBy = &matched
+			}
+		}
+	}
+
+	if withCount {
+		type countRow struct {
+			TagID int `gorm:"column:tag_id"`
+			Count int `gorm:"column:asset_count"`
+		}
+		var rows []countRow
+		if err := s.gormDB.WithContext(ctx).
+			Table("design_asset_tags").
+			Select("tag_id, COUNT(*) AS asset_count").
+			Where("tag_id IN ?", tagIDs).
+			Group("tag_id").
+			Scan(&rows).Error; err != nil {
+			return nil, err
+		}
+		counts := make(map[int]int, len(rows))
+		for _, row := range rows {
+			counts[row.TagID] = row.Count
+		}
+		for i := range tags {
+			count := counts[tags[i].ID]
+			tags[i].AssetCount = &count
+		}
 	}
 
 	return tags, nil
@@ -217,29 +318,78 @@ func (s *MySQLStore) CreateAsset(ctx context.Context, asset *model.DesignAsset) 
 }
 
 // * 获取素材列表
-func (s *MySQLStore) ListAssets(ctx context.Context, tagIDs []int, assetType, keyword, locale string, page, size int) ([]model.DesignAsset, int, error) {
+func (s *MySQLStore) ListAssets(ctx context.Context, tagIDs []int, assetType, keyword, locale, tagMatch, searchFields string, page, size int) ([]model.DesignAsset, int, error) {
 	db := s.gormDB.WithContext(ctx).Model(&model.DesignAsset{})
 
 	// 构建基础过滤条件
 	if assetType != "" {
 		db = db.Where("type = ?", assetType)
 	}
-	if keyword != "" {
-		db = db.Where("name LIKE ?", "%"+keyword+"%")
+
+	keyword = strings.TrimSpace(keyword)
+	if searchFields == "" {
+		searchFields = "name"
+	}
+	searchName := strings.Contains(searchFields, "name")
+	searchTag := strings.Contains(searchFields, "tag")
+
+	// 命中标签：标签名或 i18n 名匹配关键词的标签 ID
+	matchedTagIDs := []int{}
+	matchedTagSet := make(map[int]bool)
+	if keyword != "" && searchTag {
+		ids, err := s.queryTagIDsByKeyword(ctx, keyword)
+		if err != nil {
+			return nil, 0, err
+		}
+		matchedTagIDs = ids
+		for _, id := range ids {
+			matchedTagSet[id] = true
+		}
 	}
 
-	// 处理多标签交集查询
-	if len(tagIDs) > 0 {
-		// 子查询：找出包含这些标签且数量匹配的 asset_id
-		subQuery := s.gormDB.
-			Table("design_asset_tags").
-			Select("asset_id").
-			Where("tag_id IN ?", tagIDs).
-			Group("asset_id").
-			Having("COUNT(DISTINCT tag_id) = ?", len(tagIDs))
+	pattern := "%" + keyword + "%"
+	if keyword != "" {
+		switch {
+		case searchName && searchTag:
+			tagAssetSub := s.gormDB.WithContext(ctx).
+				Table("design_asset_tags").
+				Select("asset_id")
+			if len(matchedTagIDs) > 0 {
+				tagAssetSub = tagAssetSub.Where("tag_id IN ?", matchedTagIDs)
+			} else {
+				tagAssetSub = tagAssetSub.Where("1 = 0")
+			}
+			db = db.Where("name LIKE ? OR id IN (?)", pattern, tagAssetSub)
+		case searchName:
+			db = db.Where("name LIKE ?", pattern)
+		case searchTag:
+			if len(matchedTagIDs) == 0 {
+				db = db.Where("1 = 0")
+			} else {
+				db = db.Where("id IN (?)", s.gormDB.WithContext(ctx).
+					Table("design_asset_tags").
+					Select("asset_id").
+					Where("tag_id IN ?", matchedTagIDs))
+			}
+		}
+	}
 
-		// 主查询使用子查询结果
-		db = db.Where("id IN (?)", subQuery)
+	// 处理标签过滤：tagMatch=any 取并集，默认 all 取交集
+	if len(tagIDs) > 0 {
+		if tagMatch == "any" {
+			db = db.Where("id IN (?)", s.gormDB.WithContext(ctx).
+				Table("design_asset_tags").
+				Select("asset_id").
+				Where("tag_id IN ?", tagIDs))
+		} else {
+			subQuery := s.gormDB.WithContext(ctx).
+				Table("design_asset_tags").
+				Select("asset_id").
+				Where("tag_id IN ?", tagIDs).
+				Group("asset_id").
+				Having("COUNT(DISTINCT tag_id) = ?", len(tagIDs))
+			db = db.Where("id IN (?)", subQuery)
+		}
 	}
 
 	// 查询总数
@@ -317,6 +467,16 @@ func (s *MySQLStore) ListAssets(ctx context.Context, tagIDs []int, assetType, ke
 		}
 		assets[i].Locale = locales
 		assets[i].Name = finalName
+
+		if keyword != "" && searchTag && len(matchedTagSet) > 0 {
+			var matchedIDs []int
+			for _, tagID := range assets[i].TagIDs {
+				if matchedTagSet[tagID] {
+					matchedIDs = append(matchedIDs, tagID)
+				}
+			}
+			assets[i].MatchedTagIDs = matchedIDs
+		}
 	}
 
 	return assets, int(total), nil
