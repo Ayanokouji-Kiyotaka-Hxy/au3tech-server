@@ -233,7 +233,7 @@ onMounted(() => {
       title="素材"
       :fields="assetFields"
       :submit-handler="onSubmitAsset"
-      width="680px"
+      width="900px"
     >
       <template #field-fileURL="{ model }">
         <UploadButton v-model="model.fileURL" :size="120" />
