@@ -7,6 +7,16 @@ export interface ExportColumn<T> {
   value?: (row: T) => unknown;
 }
 
+export interface ExportFieldOption {
+  value: string;
+  label: string;
+}
+
+export interface ExportConfig {
+  scope: string;
+  fields: string[];
+}
+
 const FORMULA_PREFIX = /^[=+\-@\t\r]/;
 
 const toCell = (value: unknown) => {

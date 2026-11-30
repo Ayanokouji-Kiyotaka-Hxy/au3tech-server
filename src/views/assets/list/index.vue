@@ -2,6 +2,7 @@
 import {
   BatchActionBar,
   DictTag,
+  ExportDialog,
   ProTable,
   UploadButton,
   type FormField,
@@ -17,11 +18,11 @@ import {
   type BatchFailure,
 } from '@/utils/batch';
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
-import { ArrowDown, Delete, Download, Edit, Plus, PriceTag, Setting } from '@element-plus/icons-vue';
+import { Delete, Download, Edit, Plus, PriceTag, Setting } from '@element-plus/icons-vue';
 import FormDialog from '@/components/FormDialog/FormDialog.vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { formatSize, formatTime, localeLabel } from '@/utils/tools';
-import { exportCsv, type ExportColumn } from '@/utils/export';
+import { exportCsv, type ExportColumn, type ExportConfig } from '@/utils/export';
 import { getDictLabel } from '@/constants/dict';
 import { useRouter } from 'vue-router';
 import JsonEditor from '@/components/JsonEditor/JsonEditor.vue';
@@ -83,6 +84,7 @@ const goTagsPage = () => {
 //#region
 const currentRows = ref<DesignAsset[]>([]);
 const exporting = ref(false);
+const exportDialogVisible = ref(false);
 
 // ProTable 的 loaded 事件携带当前页数据；导出直接使用该快照，避免重复请求。
 const handleLoaded = (result: PageResult<DesignAsset>) => {
@@ -91,64 +93,65 @@ const handleLoaded = (result: PageResult<DesignAsset>) => {
 
 const exportColumns: ExportColumn<DesignAsset>[] = [
   { title: '名称', key: 'name' },
-  { title: '类型', value: (row) => getDictLabel('assetType', row.type, row.type) },
-  { title: '大小', value: (row) => formatSize(row.size) },
+  { title: '类型', key: 'type', value: (row) => getDictLabel('assetType', row.type, row.type) },
+  { title: '大小', key: 'size', value: (row) => formatSize(row.size) },
   {
     title: '标签',
+    key: 'tagIds',
     value: (row) =>
       row.tagIds
         ?.map((id) => tagList.value.find((tag) => tag.id === id)?.name ?? `#${id}`)
         .join(' / ') ?? '',
   },
-  { title: '语言', value: (row) => row.locale?.map(localeLabel).join(' / ') ?? '' },
-  { title: '创建时间', value: (row) => formatTime(row.createdAt) },
+  { title: '语言', key: 'locale', value: (row) => row.locale?.map(localeLabel).join(' / ') ?? '' },
+  { title: '创建时间', key: 'createdAt', value: (row) => formatTime(row.createdAt) },
 ];
+
+const exportFieldOptions = exportColumns.map((column) => ({
+  value: String(column.key),
+  label: column.title,
+}));
 
 const exportDate = () => new Date().toISOString().slice(0, 10);
 
-const onExportCurrentPage = () => {
-  if (currentRows.value.length === 0) {
-    ElMessage.warning('当前页没有可导出的数据');
+const resolveExportRows = async (scope: string) => {
+  if (scope === 'current') return currentRows.value;
+  if (scope === 'selected') {
+    const rows = proTableRef.value?.getSelection() ?? [];
+    if (rows.length === 0) ElMessage.warning('请先选择要导出的素材');
+    return rows;
+  }
+  // 全部筛选结果按每页 100 条拉取后合并；上限 200 条与批量操作保持一致。
+  return (await proTableRef.value?.getAllData()) ?? [];
+};
+
+const onExportConfirm = async (config: ExportConfig) => {
+  if (exporting.value) return;
+
+  // 导出列顺序完全按弹窗返回值还原，确保用户配置被尊重。
+  const columns = config.fields
+    .map((value) => exportColumns.find((column) => String(column.key) === value))
+    .filter((column): column is ExportColumn<DesignAsset> => Boolean(column));
+  if (columns.length === 0) {
+    ElMessage.warning('请至少选择一个导出字段');
     return;
   }
 
-  exportCsv(`素材_当前页_${exportDate()}`, currentRows.value, exportColumns);
-  ElMessage.success(`已导出当前页 ${currentRows.value.length} 条素材`);
-};
-
-const onExportFiltered = async () => {
-  if (exporting.value) return;
   exporting.value = true;
   try {
-    // 全部筛选结果按每页 100 条拉取后合并；上限 200 条与批量操作保持一致。
-    const rows = (await proTableRef.value?.getAllData()) ?? [];
+    const rows = await resolveExportRows(config.scope);
     if (rows.length === 0) return;
+    if (config.scope === 'selected' && !checkBatchLimit('导出', rows.length, '素材')) return;
 
-    exportCsv(`素材_全部筛选结果_${exportDate()}`, rows, exportColumns);
+    const scopeLabel =
+      { current: '当前页', all: '全部筛选结果', selected: '选中行' }[config.scope] ?? '导出';
+    exportCsv(`素材_${scopeLabel}_${exportDate()}`, rows, columns);
     ElMessage.success(`已导出 ${rows.length} 条素材`);
   } catch {
     ElMessage.error('导出失败，请稍后重试');
   } finally {
     exporting.value = false;
   }
-};
-
-const onExportSelected = () => {
-  const rows = proTableRef.value?.getSelection() ?? [];
-  if (rows.length === 0) {
-    ElMessage.warning('请先选择要导出的素材');
-    return;
-  }
-  if (!checkBatchLimit('导出', rows.length, '素材')) return;
-
-  exportCsv(`素材_选中行_${exportDate()}`, rows, exportColumns);
-  ElMessage.success(`已导出 ${rows.length} 条素材`);
-};
-
-const onExportCommand = (command: string) => {
-  if (command === 'all') void onExportFiltered();
-  else if (command === 'selected') onExportSelected();
-  else onExportCurrentPage();
 };
 //#endregion
 
@@ -489,19 +492,9 @@ onMounted(() => {
       </template>
 
       <template #toolbar-extra>
-        <el-dropdown trigger="click" @command="onExportCommand">
-          <el-button text :icon="Download" :loading="exporting">
-            导出
-            <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-          </el-button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="current">导出当前页</el-dropdown-item>
-              <el-dropdown-item command="all">导出全部筛选结果</el-dropdown-item>
-              <el-dropdown-item command="selected">导出选中行</el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
+        <el-button text :icon="Download" :loading="exporting" @click="exportDialogVisible = true">
+          导出
+        </el-button>
       </template>
 
       <!-- 批量操作栏 -->
@@ -587,6 +580,14 @@ onMounted(() => {
         <el-button text type="danger" :icon="Delete" @click="onDeleteAsset(row)">删除</el-button>
       </template>
     </ProTable>
+
+    <!-- 导出配置弹窗 -->
+    <ExportDialog
+      v-model="exportDialogVisible"
+      :fields="exportFieldOptions"
+      storage-key="assets.list.export"
+      @confirm="onExportConfirm"
+    />
 
     <!-- 批量编辑弹窗 -->
     <el-dialog

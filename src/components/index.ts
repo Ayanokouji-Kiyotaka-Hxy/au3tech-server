@@ -1,6 +1,7 @@
 export * from './BatchActionBar';
 export * from './DictSelect';
 export * from './DictTag';
+export * from './ExportDialog';
 export * from './FormDialog';
 export * from './I18nCardList';
 export * from './JsonEditor';
