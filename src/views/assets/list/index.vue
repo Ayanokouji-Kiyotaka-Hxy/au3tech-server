@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   BatchActionBar,
+  CsvImportDialog,
   DictTag,
   ExportDialog,
   ImportTemplateDialog,
@@ -25,6 +26,7 @@ import FormDialog from '@/components/FormDialog/FormDialog.vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { formatSize, formatTime, localeLabel } from '@/utils/tools';
 import { exportCsv, type ExportColumn, type ExportConfig } from '@/utils/export';
+import type { CsvImportPayload } from '@/utils/import';
 import { getDictLabel } from '@/constants/dict';
 import { useRouter } from 'vue-router';
 import JsonEditor from '@/components/JsonEditor/JsonEditor.vue';
@@ -115,27 +117,48 @@ const exportFieldOptions = exportColumns.map((column) => ({
 }));
 
 const templateDialogVisible = ref(false);
+const importDialogVisible = ref(false);
+const importPayload = ref<CsvImportPayload | null>(null);
+
+const onImportParsed = (payload: CsvImportPayload) => {
+  importPayload.value = payload;
+};
+
 const assetImportTemplateFields: ImportTemplateField[] = [
-  { title: '名称', description: '素材名称，必填，不超过 100 个字符', example: '示例素材' },
   {
+    key: 'name',
+    title: '名称',
+    description: '素材名称，必填，不超过 100 个字符',
+    example: '示例素材',
+    aliases: ['name'],
+  },
+  {
+    key: 'fileURL',
     title: '素材文件URL',
-    description: '图片或 SVG 的可访问 URL，必填',
+    description: '仅支持 HTTP(S) 可访问 URL；本地路径不会被上传',
     example: 'https://example.com/material.png',
+    aliases: ['fileURL', 'fileUrl', 'url'],
   },
   {
+    key: 'thumbnail',
     title: '缩略图URL',
-    description: '可选，留空时由后端按原图生成',
+    description: '可选，留空时由后端按原图生成；同样仅支持 HTTP(S) URL',
     example: 'https://example.com/thumb.webp',
+    aliases: ['thumbnail'],
   },
   {
+    key: 'tags',
     title: '标签',
     description: '标签名称，多个用英文逗号分隔，标签需已存在',
     example: '背景,纹理',
+    aliases: ['tags', 'tagIds', '标签名称'],
   },
   {
+    key: 'metadata',
     title: '扩展信息',
     description: '可选，填写 JSON 字符串',
     example: '{"color":"red"}',
+    aliases: ['metadata'],
   },
 ];
 
@@ -519,6 +542,7 @@ onMounted(() => {
       </template>
 
       <template #toolbar-extra>
+        <el-button text @click="importDialogVisible = true">导入</el-button>
         <el-button text @click="templateDialogVisible = true">导入模板</el-button>
         <el-button text :icon="Download" :loading="exporting" @click="exportDialogVisible = true">
           导出
@@ -608,6 +632,14 @@ onMounted(() => {
         <el-button text type="danger" :icon="Delete" @click="onDeleteAsset(row)">删除</el-button>
       </template>
     </ProTable>
+
+    <!-- CSV 导入解析弹窗 -->
+    <CsvImportDialog
+      v-model="importDialogVisible"
+      title="导入素材"
+      :fields="assetImportTemplateFields"
+      @parsed="onImportParsed"
+    />
 
     <!-- 导入模板弹窗 -->
     <ImportTemplateDialog
