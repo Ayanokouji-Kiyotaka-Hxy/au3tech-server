@@ -8,7 +8,7 @@ import {
   type ProTableColumn,
   type SearchField,
 } from '@/components';
-import type { AssetTag, DesignAsset, DesignAssetPayload } from '@/types';
+import type { AssetTag, DesignAsset, DesignAssetPayload, PageResult } from '@/types';
 import * as assetsApi from '@/api/assets';
 import {
   checkBatchLimit,
@@ -17,10 +17,12 @@ import {
   type BatchFailure,
 } from '@/utils/batch';
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
-import { Delete, Edit, Plus, PriceTag, Setting } from '@element-plus/icons-vue';
+import { Delete, Download, Edit, Plus, PriceTag, Setting } from '@element-plus/icons-vue';
 import FormDialog from '@/components/FormDialog/FormDialog.vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { formatSize, formatTime, localeLabel } from '@/utils/tools';
+import { exportCsv, type ExportColumn } from '@/utils/export';
+import { getDictLabel } from '@/constants/dict';
 import { useRouter } from 'vue-router';
 import JsonEditor from '@/components/JsonEditor/JsonEditor.vue';
 
@@ -74,6 +76,42 @@ const searchFields = computed<SearchField[]>(() => [
 
 const goTagsPage = () => {
   router.push({ name: 'AssetTags' });
+};
+//#endregion
+
+// ! ----- 导出当前页 -----
+//#region
+const currentRows = ref<DesignAsset[]>([]);
+
+// ProTable 的 loaded 事件携带当前页数据；导出直接使用该快照，避免重复请求。
+const handleLoaded = (result: PageResult<DesignAsset>) => {
+  currentRows.value = result.data;
+};
+
+const exportColumns: ExportColumn<DesignAsset>[] = [
+  { title: '名称', key: 'name' },
+  { title: '类型', value: (row) => getDictLabel('assetType', row.type, row.type) },
+  { title: '大小', value: (row) => formatSize(row.size) },
+  {
+    title: '标签',
+    value: (row) =>
+      row.tagIds
+        ?.map((id) => tagList.value.find((tag) => tag.id === id)?.name ?? `#${id}`)
+        .join(' / ') ?? '',
+  },
+  { title: '语言', value: (row) => row.locale?.map(localeLabel).join(' / ') ?? '' },
+  { title: '创建时间', value: (row) => formatTime(row.createdAt) },
+];
+
+const onExportCurrentPage = () => {
+  if (currentRows.value.length === 0) {
+    ElMessage.warning('当前页没有可导出的数据');
+    return;
+  }
+
+  const date = new Date().toISOString().slice(0, 10);
+  exportCsv(`素材_当前页_${date}`, currentRows.value, exportColumns);
+  ElMessage.success(`已导出当前页 ${currentRows.value.length} 条素材`);
 };
 //#endregion
 
@@ -405,11 +443,16 @@ onMounted(() => {
       :search-fields="searchFields"
       :selectable="true"
       :cross-page-selection="true"
+      @loaded="handleLoaded"
     >
       <!-- 工具栏 -->
       <template #toolbar>
         <el-button type="primary" :icon="Plus" @click="openCreateAsset">新建素材</el-button>
         <el-button :icon="PriceTag" @click="goTagsPage">标签管理</el-button>
+      </template>
+
+      <template #toolbar-extra>
+        <el-button text :icon="Download" @click="onExportCurrentPage">导出当前页</el-button>
       </template>
 
       <!-- 批量操作栏 -->
