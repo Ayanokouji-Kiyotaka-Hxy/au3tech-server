@@ -159,26 +159,88 @@ const onDeleteAsset = async (row: DesignAsset) => {
 };
 //#endregion
 
-// ! ----- 批量删除 -----
+// ! ----- 批量操作 -----
 //#region
-const BATCH_DELETE_MAX = 200;
-const BATCH_DELETE_CONCURRENCY = 5;
+const BATCH_MAX = 200;
+const BATCH_CONCURRENCY = 5;
 const batchDeleting = ref(false);
+const batchEditing = ref(false);
+const batchEditVisible = ref(false);
+const batchEditRows = ref<DesignAsset[]>([]);
+const batchEditField = ref<'tagIds' | 'name' | 'metadata'>('tagIds');
+const batchEditTagIds = ref<number[]>([]);
+const batchEditName = ref('');
+const batchEditMetadata = ref<Record<string, unknown> | null>(null);
 
-const resolveDeleteError = (reason: unknown) => {
+const batchEditFieldOptions = [
+  { value: 'tagIds', label: '标签' },
+  { value: 'name', label: '名称' },
+  { value: 'metadata', label: '扩展信息' },
+] as const;
+
+const batchEditFieldLabel = computed(
+  () => batchEditFieldOptions.find((item) => item.value === batchEditField.value)?.label ?? '',
+);
+
+const resolveApiError = (reason: unknown) => {
   const response = (reason as { response?: { data?: { error?: string } } })?.response;
   if (response?.data?.error) return response.data.error;
   if (reason instanceof Error && reason.message) return reason.message;
-  return '删除失败';
+  return '操作失败';
+};
+
+const assetLabel = (row: DesignAsset) => row.name || `#${row.id}`;
+
+const runBatch = async <T,>(
+  items: T[],
+  task: (item: T) => Promise<void>,
+  label: (item: T) => string,
+) => {
+  const succeeded: string[] = [];
+  const failed: string[] = [];
+
+  for (let i = 0; i < items.length; i += BATCH_CONCURRENCY) {
+    const chunk = items.slice(i, i + BATCH_CONCURRENCY);
+    const results = await Promise.allSettled(chunk.map(task));
+
+    results.forEach((result, index) => {
+      const item = chunk[index]!;
+      const text = label(item);
+      if (result.status === 'fulfilled') succeeded.push(text);
+      else failed.push(`${text}（${resolveApiError(result.reason)}）`);
+    });
+  }
+
+  return { succeeded, failed };
+};
+
+const showBatchResult = async (action: string, succeeded: string[], failed: string[]) => {
+  if (failed.length === 0) {
+    ElMessage.success(`已${action} ${succeeded.length} 个素材`);
+    return;
+  }
+
+  const detail = failed.slice(0, 5).join('；');
+  const more = failed.length > 5 ? '；……' : '';
+  await ElMessageBox.alert(
+    `成功${action} ${succeeded.length} 个，失败 ${failed.length} 个。失败项：${detail}${more}`,
+    `批量${action}结果`,
+    {
+      confirmButtonText: '知道了',
+      type: 'warning',
+    },
+  );
+};
+
+const checkBatchLimit = (action: string, count: number) => {
+  if (count <= BATCH_MAX) return true;
+  ElMessage.warning(`单次最多批量${action} ${BATCH_MAX} 个素材，请缩小选择范围后重试`);
+  return false;
 };
 
 const onBatchDelete = async (selected: DesignAsset[]) => {
   if (selected.length === 0 || batchDeleting.value) return;
-
-  if (selected.length > BATCH_DELETE_MAX) {
-    ElMessage.warning(`单次最多批量删除 ${BATCH_DELETE_MAX} 个素材，请缩小选择范围后重试`);
-    return;
-  }
+  if (!checkBatchLimit('删除', selected.length)) return;
 
   try {
     await ElMessageBox.confirm(
@@ -196,43 +258,78 @@ const onBatchDelete = async (selected: DesignAsset[]) => {
 
   batchDeleting.value = true;
   try {
-    const succeeded: string[] = [];
-    const failed: string[] = [];
-
-    for (let i = 0; i < selected.length; i += BATCH_DELETE_CONCURRENCY) {
-      const chunk = selected.slice(i, i + BATCH_DELETE_CONCURRENCY);
-      const results = await Promise.allSettled(
-        chunk.map((row) => assetsApi.deleteAsset(row.id, { slient: true })),
-      );
-
-      results.forEach((result, index) => {
-        const row = chunk[index]!;
-        const label = row.name || `#${row.id}`;
-        if (result.status === 'fulfilled') succeeded.push(label);
-        else failed.push(`${label}（${resolveDeleteError(result.reason)}）`);
-      });
-    }
+    const { succeeded, failed } = await runBatch(
+      selected,
+      (row) => assetsApi.deleteAsset(row.id, { slient: true }),
+      assetLabel,
+    );
 
     proTableRef.value?.clearSelection();
     await proTableRef.value?.refresh();
-
-    if (failed.length === 0) {
-      ElMessage.success(`已删除 ${succeeded.length} 个素材`);
-      return;
-    }
-
-    const detail = failed.slice(0, 5).join('；');
-    const more = failed.length > 5 ? '；……' : '';
-    await ElMessageBox.alert(
-      `成功删除 ${succeeded.length} 个，失败 ${failed.length} 个。失败项：${detail}${more}`,
-      '批量删除结果',
-      {
-        confirmButtonText: '知道了',
-        type: 'warning',
-      },
-    );
+    await showBatchResult('删除', succeeded, failed);
   } finally {
     batchDeleting.value = false;
+  }
+};
+
+const openBatchEdit = (selected: DesignAsset[]) => {
+  if (selected.length === 0 || batchEditing.value || batchDeleting.value) return;
+  if (!checkBatchLimit('编辑', selected.length)) return;
+
+  batchEditRows.value = selected;
+  batchEditField.value = 'tagIds';
+  batchEditTagIds.value = [];
+  batchEditName.value = '';
+  batchEditMetadata.value = null;
+  batchEditVisible.value = true;
+};
+
+const buildBatchEditPayload = (row: DesignAsset): DesignAssetPayload => {
+  const payload: DesignAssetPayload = {
+    name: row.name,
+    fileURL: row.fileURL,
+    tagIds: [...row.tagIds],
+    thumbnail: row.thumbnail,
+    metadata: row.metadata,
+    i18n: row.i18n,
+  };
+
+  if (batchEditField.value === 'tagIds') payload.tagIds = [...batchEditTagIds.value];
+  else if (batchEditField.value === 'name') payload.name = batchEditName.value.trim();
+  else payload.metadata = batchEditMetadata.value;
+
+  return payload;
+};
+
+const onSubmitBatchEdit = async () => {
+  if (batchEditing.value || batchEditRows.value.length === 0) return;
+
+  if (batchEditField.value === 'tagIds' && batchEditTagIds.value.length === 0) {
+    ElMessage.warning('请选择要统一设置的标签');
+    return;
+  }
+  if (batchEditField.value === 'name' && !batchEditName.value.trim()) {
+    ElMessage.warning('请输入统一名称');
+    return;
+  }
+
+  batchEditing.value = true;
+  try {
+    const { succeeded, failed } = await runBatch(
+      batchEditRows.value,
+      (row) =>
+        assetsApi
+          .updateAsset(row.id, buildBatchEditPayload(row), { slient: true })
+          .then(() => undefined),
+      assetLabel,
+    );
+
+    batchEditVisible.value = false;
+    proTableRef.value?.clearSelection();
+    await proTableRef.value?.refresh();
+    await showBatchResult('编辑', succeeded, failed);
+  } finally {
+    batchEditing.value = false;
   }
 };
 //#endregion
@@ -263,12 +360,22 @@ onMounted(() => {
 
       <!-- 批量操作栏 -->
       <template #selection-bar="{ count, selected, clear }">
-        <BatchActionBar :count="count" :loading="batchDeleting" @clear="clear">
+        <BatchActionBar :count="count" :loading="batchDeleting || batchEditing" @clear="clear">
+          <el-button
+            text
+            type="primary"
+            :icon="Edit"
+            :disabled="batchDeleting"
+            @click="openBatchEdit(selected)"
+          >
+            批量编辑
+          </el-button>
           <el-button
             text
             type="danger"
             :icon="Delete"
             :loading="batchDeleting"
+            :disabled="batchEditing"
             @click="onBatchDelete(selected)"
           >
             批量删除
@@ -321,6 +428,82 @@ onMounted(() => {
         <el-button text type="danger" :icon="Delete" @click="onDeleteAsset(row)">删除</el-button>
       </template>
     </ProTable>
+
+    <!-- 批量编辑弹窗 -->
+    <el-dialog
+      v-model="batchEditVisible"
+      title="批量编辑素材"
+      width="900px"
+      :close-on-click-modal="false"
+      :close-on-press-escape="!batchEditing"
+      :show-close="!batchEditing"
+    >
+      <el-form label-width="90px">
+        <el-form-item label="生效范围">
+          <span>已选择 {{ batchEditRows.length }} 个素材</span>
+        </el-form-item>
+
+        <el-form-item label="编辑字段">
+          <el-select v-model="batchEditField" style="width: 100%">
+            <el-option
+              v-for="item in batchEditFieldOptions"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item v-if="batchEditField === 'tagIds'" label="统一标签">
+          <el-select
+            v-model="batchEditTagIds"
+            multiple
+            filterable
+            collapse-tags
+            collapse-tags-tooltip
+            :max-collapse-tags="4"
+            placeholder="选择标签"
+            style="width: 100%"
+            :loading="tagLoading"
+          >
+            <el-option v-for="t in tagList" :key="t.id" :label="t.name" :value="t.id" />
+          </el-select>
+        </el-form-item>
+
+        <el-form-item v-else-if="batchEditField === 'name'" label="统一名称">
+          <el-input
+            v-model="batchEditName"
+            placeholder="请输入统一名称"
+            maxlength="100"
+            show-word-limit
+          />
+        </el-form-item>
+
+        <el-form-item v-else label="统一扩展信息">
+          <Json-editor
+            v-model="batchEditMetadata"
+            :rows="6"
+            placeholder="可选，任意 JSON 结构"
+            :allow-import="false"
+            :allow-export="false"
+          />
+        </el-form-item>
+
+        <el-alert
+          :title="`提交后将覆盖选中素材的「${batchEditFieldLabel}」，不可撤销。`"
+          type="warning"
+          :closable="false"
+          show-icon
+        />
+      </el-form>
+
+      <template #footer>
+        <el-button :disabled="batchEditing" @click="batchEditVisible = false">取消</el-button>
+        <el-button type="primary" :loading="batchEditing" @click="onSubmitBatchEdit">
+          提交
+        </el-button>
+      </template>
+    </el-dialog>
 
     <!-- 素材表单弹窗 -->
     <FormDialog
