@@ -4,6 +4,7 @@ export * from './DictTag';
 export * from './ExportDialog';
 export * from './FormDialog';
 export * from './I18nCardList';
+export * from './ImportTemplateDialog';
 export * from './JsonEditor';
 export * from './ProTable';
 export * from './OverflowTooltip';

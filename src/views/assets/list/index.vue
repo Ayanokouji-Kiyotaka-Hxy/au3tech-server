@@ -3,9 +3,11 @@ import {
   BatchActionBar,
   DictTag,
   ExportDialog,
+  ImportTemplateDialog,
   ProTable,
   UploadButton,
   type FormField,
+  type ImportTemplateField,
   type ProTableColumn,
   type SearchField,
 } from '@/components';
@@ -111,6 +113,31 @@ const exportFieldOptions = exportColumns.map((column) => ({
   value: String(column.key),
   label: column.title,
 }));
+
+const templateDialogVisible = ref(false);
+const assetImportTemplateFields: ImportTemplateField[] = [
+  { title: '名称', description: '素材名称，必填，不超过 100 个字符', example: '示例素材' },
+  {
+    title: '素材文件URL',
+    description: '图片或 SVG 的可访问 URL，必填',
+    example: 'https://example.com/material.png',
+  },
+  {
+    title: '缩略图URL',
+    description: '可选，留空时由后端按原图生成',
+    example: 'https://example.com/thumb.webp',
+  },
+  {
+    title: '标签',
+    description: '标签名称，多个用英文逗号分隔，标签需已存在',
+    example: '背景,纹理',
+  },
+  {
+    title: '扩展信息',
+    description: '可选，填写 JSON 字符串',
+    example: '{"color":"red"}',
+  },
+];
 
 const exportDate = () => new Date().toISOString().slice(0, 10);
 
@@ -492,6 +519,7 @@ onMounted(() => {
       </template>
 
       <template #toolbar-extra>
+        <el-button text @click="templateDialogVisible = true">导入模板</el-button>
         <el-button text :icon="Download" :loading="exporting" @click="exportDialogVisible = true">
           导出
         </el-button>
@@ -580,6 +608,14 @@ onMounted(() => {
         <el-button text type="danger" :icon="Delete" @click="onDeleteAsset(row)">删除</el-button>
       </template>
     </ProTable>
+
+    <!-- 导入模板弹窗 -->
+    <ImportTemplateDialog
+      v-model="templateDialogVisible"
+      title="素材导入模板"
+      filename="素材导入模板"
+      :fields="assetImportTemplateFields"
+    />
 
     <!-- 导出配置弹窗 -->
     <ExportDialog
