@@ -1,4 +1,5 @@
 import { http } from '@/utils/request';
+import type { AxiosRequestConfig } from 'axios';
 import type {
   AssetQuery,
   AssetTag,
@@ -29,8 +30,8 @@ export function updateAsset(id: number, data: DesignAssetPayload) {
   return http.put<DesignAsset>(`/assets/${id}`, data);
 }
 
-export function deleteAsset(id: number) {
-  return http.delete<void>(`/assets/${id}`);
+export function deleteAsset(id: number, config?: AxiosRequestConfig) {
+  return http.delete<void>(`/assets/${id}`, config);
 }
 
 // ! ----- 标签 -----

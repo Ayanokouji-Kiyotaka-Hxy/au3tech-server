@@ -159,6 +159,84 @@ const onDeleteAsset = async (row: DesignAsset) => {
 };
 //#endregion
 
+// ! ----- 批量删除 -----
+//#region
+const BATCH_DELETE_MAX = 200;
+const BATCH_DELETE_CONCURRENCY = 5;
+const batchDeleting = ref(false);
+
+const resolveDeleteError = (reason: unknown) => {
+  const response = (reason as { response?: { data?: { error?: string } } })?.response;
+  if (response?.data?.error) return response.data.error;
+  if (reason instanceof Error && reason.message) return reason.message;
+  return '删除失败';
+};
+
+const onBatchDelete = async (selected: DesignAsset[]) => {
+  if (selected.length === 0 || batchDeleting.value) return;
+
+  if (selected.length > BATCH_DELETE_MAX) {
+    ElMessage.warning(`单次最多批量删除 ${BATCH_DELETE_MAX} 个素材，请缩小选择范围后重试`);
+    return;
+  }
+
+  try {
+    await ElMessageBox.confirm(
+      `确认删除选中的 ${selected.length} 个素材？此操作不可撤销。`,
+      '批量删除确认',
+      {
+        confirmButtonText: '删除',
+        cancelButtonText: '取消',
+        type: 'warning',
+      },
+    );
+  } catch {
+    return;
+  }
+
+  batchDeleting.value = true;
+  try {
+    const succeeded: string[] = [];
+    const failed: string[] = [];
+
+    for (let i = 0; i < selected.length; i += BATCH_DELETE_CONCURRENCY) {
+      const chunk = selected.slice(i, i + BATCH_DELETE_CONCURRENCY);
+      const results = await Promise.allSettled(
+        chunk.map((row) => assetsApi.deleteAsset(row.id, { slient: true })),
+      );
+
+      results.forEach((result, index) => {
+        const row = chunk[index]!;
+        const label = row.name || `#${row.id}`;
+        if (result.status === 'fulfilled') succeeded.push(label);
+        else failed.push(`${label}（${resolveDeleteError(result.reason)}）`);
+      });
+    }
+
+    proTableRef.value?.clearSelection();
+    await proTableRef.value?.refresh();
+
+    if (failed.length === 0) {
+      ElMessage.success(`已删除 ${succeeded.length} 个素材`);
+      return;
+    }
+
+    const detail = failed.slice(0, 5).join('；');
+    const more = failed.length > 5 ? '；……' : '';
+    await ElMessageBox.alert(
+      `成功删除 ${succeeded.length} 个，失败 ${failed.length} 个。失败项：${detail}${more}`,
+      '批量删除结果',
+      {
+        confirmButtonText: '知道了',
+        type: 'warning',
+      },
+    );
+  } finally {
+    batchDeleting.value = false;
+  }
+};
+//#endregion
+
 const goI18n = (row: DesignAsset) => {
   router.push({ name: 'AssetI18n', params: { id: row.id } });
 };
@@ -184,8 +262,18 @@ onMounted(() => {
       </template>
 
       <!-- 批量操作栏 -->
-      <template #selection-bar="{ count, clear }">
-        <BatchActionBar :count="count" @clear="clear" />
+      <template #selection-bar="{ count, selected, clear }">
+        <BatchActionBar :count="count" :loading="batchDeleting" @clear="clear">
+          <el-button
+            text
+            type="danger"
+            :icon="Delete"
+            :loading="batchDeleting"
+            @click="onBatchDelete(selected)"
+          >
+            批量删除
+          </el-button>
+        </BatchActionBar>
       </template>
 
       <!-- 缩略图列 -->
