@@ -284,15 +284,17 @@ const openBatchEdit = (selected: DesignAsset[]) => {
   batchEditVisible.value = true;
 };
 
+const buildAssetPayload = (row: DesignAsset): DesignAssetPayload => ({
+  name: row.name,
+  fileURL: row.fileURL,
+  tagIds: [...row.tagIds],
+  thumbnail: row.thumbnail,
+  metadata: row.metadata,
+  i18n: row.i18n,
+});
+
 const buildBatchEditPayload = (row: DesignAsset): DesignAssetPayload => {
-  const payload: DesignAssetPayload = {
-    name: row.name,
-    fileURL: row.fileURL,
-    tagIds: [...row.tagIds],
-    thumbnail: row.thumbnail,
-    metadata: row.metadata,
-    i18n: row.i18n,
-  };
+  const payload = buildAssetPayload(row);
 
   if (batchEditField.value === 'tagIds') payload.tagIds = [...batchEditTagIds.value];
   else if (batchEditField.value === 'name') payload.name = batchEditName.value.trim();
@@ -332,6 +334,88 @@ const onSubmitBatchEdit = async () => {
     batchEditing.value = false;
   }
 };
+
+const batchTagging = ref(false);
+const batchTagVisible = ref(false);
+const batchTagRows = ref<DesignAsset[]>([]);
+const batchTagMode = ref<'add' | 'replace' | 'remove'>('add');
+const batchTagIds = ref<number[]>([]);
+
+const batchTagModeOptions = [
+  { value: 'add', label: '追加', description: '保留原有标签，添加所选标签' },
+  { value: 'replace', label: '替换', description: '用所选标签覆盖原有标签' },
+  { value: 'remove', label: '移除', description: '从原有标签中移除所选标签' },
+] as const;
+
+const batchTagModeDetail = computed(() =>
+  batchTagModeOptions.find((item) => item.value === batchTagMode.value),
+);
+
+const resolveBatchTagIds = (row: DesignAsset) => {
+  const current = row.tagIds ?? [];
+  if (batchTagMode.value === 'replace') return [...batchTagIds.value];
+  if (batchTagMode.value === 'remove') {
+    return current.filter((id) => !batchTagIds.value.includes(id));
+  }
+  return Array.from(new Set([...current, ...batchTagIds.value]));
+};
+
+const batchTagAffectedCount = computed(
+  () =>
+    batchTagRows.value.filter((row) => {
+      const current = row.tagIds ?? [];
+      const next = resolveBatchTagIds(row);
+      return next.length !== current.length || next.some((id, index) => id !== current[index]);
+    }).length,
+);
+
+const openBatchTag = (selected: DesignAsset[]) => {
+  if (selected.length === 0 || batchTagging.value || batchEditing.value || batchDeleting.value)
+    return;
+  if (!checkBatchLimit('关联标签', selected.length)) return;
+
+  batchTagRows.value = selected;
+  batchTagMode.value = 'add';
+  batchTagIds.value = [];
+  batchTagVisible.value = true;
+};
+
+const onSubmitBatchTag = async () => {
+  if (batchTagging.value || batchTagRows.value.length === 0) return;
+
+  if (batchTagIds.value.length === 0) {
+    ElMessage.warning('请选择要操作的标签');
+    return;
+  }
+  if (batchTagAffectedCount.value === 0) {
+    ElMessage.warning('所选标签不会造成变更，请调整后重试');
+    return;
+  }
+
+  batchTagging.value = true;
+  try {
+    const { succeeded, failed } = await runBatch(
+      batchTagRows.value,
+      (row) =>
+        assetsApi
+          .updateAsset(
+            row.id,
+            { ...buildAssetPayload(row), tagIds: resolveBatchTagIds(row) },
+            { slient: true },
+          )
+          .then(() => undefined),
+      assetLabel,
+    );
+
+    batchTagVisible.value = false;
+    proTableRef.value?.clearSelection();
+    await proTableRef.value?.refresh();
+    await loadTags();
+    await showBatchResult('关联标签', succeeded, failed);
+  } finally {
+    batchTagging.value = false;
+  }
+};
 //#endregion
 
 const goI18n = (row: DesignAsset) => {
@@ -360,22 +444,35 @@ onMounted(() => {
 
       <!-- 批量操作栏 -->
       <template #selection-bar="{ count, selected, clear }">
-        <BatchActionBar :count="count" :loading="batchDeleting || batchEditing" @clear="clear">
+        <BatchActionBar
+          :count="count"
+          :loading="batchDeleting || batchEditing || batchTagging"
+          @clear="clear"
+        >
           <el-button
             text
             type="primary"
             :icon="Edit"
-            :disabled="batchDeleting"
+            :disabled="batchDeleting || batchTagging"
             @click="openBatchEdit(selected)"
           >
             批量编辑
           </el-button>
           <el-button
             text
+            type="success"
+            :icon="PriceTag"
+            :disabled="batchDeleting || batchEditing"
+            @click="openBatchTag(selected)"
+          >
+            批量标签
+          </el-button>
+          <el-button
+            text
             type="danger"
             :icon="Delete"
             :loading="batchDeleting"
-            :disabled="batchEditing"
+            :disabled="batchEditing || batchTagging"
             @click="onBatchDelete(selected)"
           >
             批量删除
@@ -438,7 +535,7 @@ onMounted(() => {
       :close-on-press-escape="!batchEditing"
       :show-close="!batchEditing"
     >
-      <el-form label-width="90px">
+      <el-form label-width="100px">
         <el-form-item label="生效范围">
           <span>已选择 {{ batchEditRows.length }} 个素材</span>
         </el-form-item>
@@ -484,8 +581,8 @@ onMounted(() => {
             v-model="batchEditMetadata"
             :rows="6"
             placeholder="可选，任意 JSON 结构"
-            :allow-import="false"
-            :allow-export="false"
+            :allow-import="true"
+            :allow-export="true"
           />
         </el-form-item>
 
@@ -500,6 +597,61 @@ onMounted(() => {
       <template #footer>
         <el-button :disabled="batchEditing" @click="batchEditVisible = false">取消</el-button>
         <el-button type="primary" :loading="batchEditing" @click="onSubmitBatchEdit">
+          提交
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 批量关联标签弹窗 -->
+    <el-dialog
+      v-model="batchTagVisible"
+      title="批量关联标签"
+      width="640px"
+      :close-on-click-modal="false"
+      :close-on-press-escape="!batchTagging"
+      :show-close="!batchTagging"
+    >
+      <el-form label-width="90px">
+        <el-form-item label="生效范围">
+          <span>已选择 {{ batchTagRows.length }} 个素材</span>
+        </el-form-item>
+
+        <el-form-item label="操作方式">
+          <el-radio-group v-model="batchTagMode">
+            <el-radio v-for="item in batchTagModeOptions" :key="item.value" :value="item.value">
+              {{ item.label }}
+            </el-radio>
+          </el-radio-group>
+          <div class="batch-tag-tip">{{ batchTagModeDetail?.description }}</div>
+        </el-form-item>
+
+        <el-form-item label="选择标签">
+          <el-select
+            v-model="batchTagIds"
+            multiple
+            filterable
+            collapse-tags
+            collapse-tags-tooltip
+            :max-collapse-tags="4"
+            placeholder="选择标签"
+            style="width: 100%"
+            :loading="tagLoading"
+          >
+            <el-option v-for="t in tagList" :key="t.id" :label="t.name" :value="t.id" />
+          </el-select>
+        </el-form-item>
+
+        <el-alert
+          :title="`预计影响 ${batchTagAffectedCount} / ${batchTagRows.length} 个素材：${batchTagModeDetail?.label ?? ''}`"
+          type="info"
+          :closable="false"
+          show-icon
+        />
+      </el-form>
+
+      <template #footer>
+        <el-button :disabled="batchTagging" @click="batchTagVisible = false">取消</el-button>
+        <el-button type="primary" :loading="batchTagging" @click="onSubmitBatchTag">
           提交
         </el-button>
       </template>
@@ -561,5 +713,11 @@ onMounted(() => {
     color: var(--color-text-placeholder);
     font-size: @font-size-sm;
   }
+}
+
+.batch-tag-tip {
+  margin-top: @spacing-xs;
+  color: var(--color-text-secondary);
+  font-size: @font-size-sm;
 }
 </style>
