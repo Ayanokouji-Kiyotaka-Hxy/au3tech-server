@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { materialsApi } from '@/api';
+import { checkBatchLimit, runBatch, showBatchResult } from '@/utils/batch';
 import {
+  BatchActionBar,
   ProTable,
   FormDialog,
   UploadButton,
@@ -13,7 +15,7 @@ import type { MaterialFeature, MaterialFeaturePayload } from '@/types';
 import { formatTime, localeLabel } from '@/utils/tools';
 import { Delete, Edit, Plus, Setting } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { useTemplateRef } from 'vue';
+import { ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
 const router = useRouter();
@@ -131,6 +133,45 @@ const onDelete = async (row: MaterialFeature) => {
   await proTableRef.value?.reload();
 };
 //#endregion
+
+// ! ----- 批量删除 -----
+//#region
+const batchDeleting = ref(false);
+
+const onBatchDelete = async (selected: MaterialFeature[]) => {
+  if (selected.length === 0 || batchDeleting.value) return;
+  if (!checkBatchLimit('删除', selected.length, '特性')) return;
+
+  try {
+    await ElMessageBox.confirm(
+      `确认删除选中的 ${selected.length} 个特性？此操作不可撤销。`,
+      '批量删除确认',
+      {
+        confirmButtonText: '删除',
+        cancelButtonText: '取消',
+        type: 'warning',
+      },
+    );
+  } catch {
+    return;
+  }
+
+  batchDeleting.value = true;
+  try {
+    const { succeeded, failed } = await runBatch(
+      selected,
+      (row) => materialsApi.deleteFeature(row.id, { slient: true }),
+      (row) => row.content || `#${row.id}`,
+    );
+
+    proTableRef.value?.clearSelection();
+    await proTableRef.value?.reload();
+    await showBatchResult('删除', succeeded, failed, '特性');
+  } finally {
+    batchDeleting.value = false;
+  }
+};
+//#endregion
 </script>
 
 <template>
@@ -140,9 +181,25 @@ const onDelete = async (row: MaterialFeature) => {
       :columns="columns"
       :request="materialsApi.listFeatures"
       :search-fields="searchFields"
+      :selectable="true"
     >
       <template #toolbar>
         <el-button type="primary" :icon="Plus" @click="openCreate">新建特性</el-button>
+      </template>
+
+      <!-- 批量操作栏 -->
+      <template #selection-bar="{ count, selected, clear }">
+        <BatchActionBar :count="count" :loading="batchDeleting" @clear="clear">
+          <el-button
+            text
+            type="danger"
+            :icon="Delete"
+            :loading="batchDeleting"
+            @click="onBatchDelete(selected)"
+          >
+            批量删除
+          </el-button>
+        </BatchActionBar>
       </template>
 
       <!-- 图标列 -->

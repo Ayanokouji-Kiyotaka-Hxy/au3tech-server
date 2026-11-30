@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { materialsApi } from '@/api';
+import { checkBatchLimit, runBatch, showBatchResult } from '@/utils/batch';
 import {
+  BatchActionBar,
   FormDialog,
   ProTable,
   type FormField,
@@ -259,6 +261,45 @@ const onDelete = async (row: Material) => {
 };
 //#endregion
 
+// ! ----- 批量删除 -----
+//#region
+const batchDeleting = ref(false);
+
+const onBatchDelete = async (selected: Material[]) => {
+  if (selected.length === 0 || batchDeleting.value) return;
+  if (!checkBatchLimit('删除', selected.length, '材料')) return;
+
+  try {
+    await ElMessageBox.confirm(
+      `确认删除选中的 ${selected.length} 个材料？此操作不可撤销。`,
+      '批量删除确认',
+      {
+        confirmButtonText: '删除',
+        cancelButtonText: '取消',
+        type: 'warning',
+      },
+    );
+  } catch {
+    return;
+  }
+
+  batchDeleting.value = true;
+  try {
+    const { succeeded, failed } = await runBatch(
+      selected,
+      (row) => materialsApi.deleteMaterial(row.id, { slient: true }),
+      (row) => row.name || `#${row.id}`,
+    );
+
+    proTableRef.value?.clearSelection();
+    await proTableRef.value?.refresh();
+    await showBatchResult('删除', succeeded, failed, '材料');
+  } finally {
+    batchDeleting.value = false;
+  }
+};
+//#endregion
+
 onMounted(() => {
   loadCategories();
   loadFeatures();
@@ -272,9 +313,25 @@ onMounted(() => {
       :columns="columns"
       :request="materialsApi.listMaterials"
       :search-fields="searchFields"
+      :selectable="true"
     >
       <template #toolbar>
         <el-button type="primary" :icon="Plus" @click="openCreate">新建材料</el-button>
+      </template>
+
+      <!-- 批量操作栏 -->
+      <template #selection-bar="{ count, selected, clear }">
+        <BatchActionBar :count="count" :loading="batchDeleting" @clear="clear">
+          <el-button
+            text
+            type="danger"
+            :icon="Delete"
+            :loading="batchDeleting"
+            @click="onBatchDelete(selected)"
+          >
+            批量删除
+          </el-button>
+        </BatchActionBar>
       </template>
 
       <!-- 特性列 -->

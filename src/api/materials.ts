@@ -1,4 +1,5 @@
 import { http } from '@/utils/request';
+import type { AxiosRequestConfig } from 'axios';
 import type {
   CategoryTreeQuery,
   FeatureQuery,
@@ -52,8 +53,8 @@ export function updateFeature(id: number, data: MaterialFeaturePayload) {
   return http.put<MaterialFeature>(`/materials/features/${id}`, data);
 }
 
-export function deleteFeature(id: number) {
-  return http.delete<void>(`/materials/features/${id}`);
+export function deleteFeature(id: number, config?: AxiosRequestConfig) {
+  return http.delete<void>(`/materials/features/${id}`, config);
 }
 
 // ---------- 材料 ----------
@@ -73,8 +74,8 @@ export function updateMaterial(id: number, data: MaterialPayload) {
   return http.put<Material>(`/materials/${id}`, data);
 }
 
-export function deleteMaterial(id: number) {
-  return http.delete<void>(`/materials/${id}`);
+export function deleteMaterial(id: number, config?: AxiosRequestConfig) {
+  return http.delete<void>(`/materials/${id}`, config);
 }
 
 // ---------- 工艺方案 ----------

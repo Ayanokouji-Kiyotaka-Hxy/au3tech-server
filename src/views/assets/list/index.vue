@@ -10,6 +10,7 @@ import {
 } from '@/components';
 import type { AssetTag, DesignAsset, DesignAssetPayload } from '@/types';
 import * as assetsApi from '@/api/assets';
+import { checkBatchLimit, runBatch, showBatchResult } from '@/utils/batch';
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import { Delete, Edit, Plus, PriceTag, Setting } from '@element-plus/icons-vue';
 import FormDialog from '@/components/FormDialog/FormDialog.vue';
@@ -161,8 +162,6 @@ const onDeleteAsset = async (row: DesignAsset) => {
 
 // ! ----- 批量操作 -----
 //#region
-const BATCH_MAX = 200;
-const BATCH_CONCURRENCY = 5;
 const batchDeleting = ref(false);
 const batchEditing = ref(false);
 const batchEditVisible = ref(false);
@@ -182,65 +181,11 @@ const batchEditFieldLabel = computed(
   () => batchEditFieldOptions.find((item) => item.value === batchEditField.value)?.label ?? '',
 );
 
-const resolveApiError = (reason: unknown) => {
-  const response = (reason as { response?: { data?: { error?: string } } })?.response;
-  if (response?.data?.error) return response.data.error;
-  if (reason instanceof Error && reason.message) return reason.message;
-  return '操作失败';
-};
-
 const assetLabel = (row: DesignAsset) => row.name || `#${row.id}`;
-
-const runBatch = async <T,>(
-  items: T[],
-  task: (item: T) => Promise<void>,
-  label: (item: T) => string,
-) => {
-  const succeeded: string[] = [];
-  const failed: string[] = [];
-
-  for (let i = 0; i < items.length; i += BATCH_CONCURRENCY) {
-    const chunk = items.slice(i, i + BATCH_CONCURRENCY);
-    const results = await Promise.allSettled(chunk.map(task));
-
-    results.forEach((result, index) => {
-      const item = chunk[index]!;
-      const text = label(item);
-      if (result.status === 'fulfilled') succeeded.push(text);
-      else failed.push(`${text}（${resolveApiError(result.reason)}）`);
-    });
-  }
-
-  return { succeeded, failed };
-};
-
-const showBatchResult = async (action: string, succeeded: string[], failed: string[]) => {
-  if (failed.length === 0) {
-    ElMessage.success(`已${action} ${succeeded.length} 个素材`);
-    return;
-  }
-
-  const detail = failed.slice(0, 5).join('；');
-  const more = failed.length > 5 ? '；……' : '';
-  await ElMessageBox.alert(
-    `成功${action} ${succeeded.length} 个，失败 ${failed.length} 个。失败项：${detail}${more}`,
-    `批量${action}结果`,
-    {
-      confirmButtonText: '知道了',
-      type: 'warning',
-    },
-  );
-};
-
-const checkBatchLimit = (action: string, count: number) => {
-  if (count <= BATCH_MAX) return true;
-  ElMessage.warning(`单次最多批量${action} ${BATCH_MAX} 个素材，请缩小选择范围后重试`);
-  return false;
-};
 
 const onBatchDelete = async (selected: DesignAsset[]) => {
   if (selected.length === 0 || batchDeleting.value) return;
-  if (!checkBatchLimit('删除', selected.length)) return;
+  if (!checkBatchLimit('删除', selected.length, '素材')) return;
 
   try {
     await ElMessageBox.confirm(
@@ -266,7 +211,7 @@ const onBatchDelete = async (selected: DesignAsset[]) => {
 
     proTableRef.value?.clearSelection();
     await proTableRef.value?.refresh();
-    await showBatchResult('删除', succeeded, failed);
+    await showBatchResult('删除', succeeded, failed, '素材');
   } finally {
     batchDeleting.value = false;
   }
@@ -274,7 +219,7 @@ const onBatchDelete = async (selected: DesignAsset[]) => {
 
 const openBatchEdit = (selected: DesignAsset[]) => {
   if (selected.length === 0 || batchEditing.value || batchDeleting.value) return;
-  if (!checkBatchLimit('编辑', selected.length)) return;
+  if (!checkBatchLimit('编辑', selected.length, '素材')) return;
 
   batchEditRows.value = selected;
   batchEditField.value = 'tagIds';
@@ -329,7 +274,7 @@ const onSubmitBatchEdit = async () => {
     batchEditVisible.value = false;
     proTableRef.value?.clearSelection();
     await proTableRef.value?.refresh();
-    await showBatchResult('编辑', succeeded, failed);
+    await showBatchResult('编辑', succeeded, failed, '素材');
   } finally {
     batchEditing.value = false;
   }
@@ -372,7 +317,7 @@ const batchTagAffectedCount = computed(
 const openBatchTag = (selected: DesignAsset[]) => {
   if (selected.length === 0 || batchTagging.value || batchEditing.value || batchDeleting.value)
     return;
-  if (!checkBatchLimit('关联标签', selected.length)) return;
+  if (!checkBatchLimit('关联标签', selected.length, '素材')) return;
 
   batchTagRows.value = selected;
   batchTagMode.value = 'add';
@@ -411,7 +356,7 @@ const onSubmitBatchTag = async () => {
     proTableRef.value?.clearSelection();
     await proTableRef.value?.refresh();
     await loadTags();
-    await showBatchResult('关联标签', succeeded, failed);
+    await showBatchResult('关联标签', succeeded, failed, '素材');
   } finally {
     batchTagging.value = false;
   }
