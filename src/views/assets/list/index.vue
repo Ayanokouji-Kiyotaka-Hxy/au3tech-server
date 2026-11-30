@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  BatchActionBar,
   DictTag,
   ProTable,
   UploadButton,
@@ -174,11 +175,17 @@ onMounted(() => {
       :columns="columns"
       :request="assetsApi.listAssets"
       :search-fields="searchFields"
+      :selectable="true"
     >
       <!-- 工具栏 -->
       <template #toolbar>
         <el-button type="primary" :icon="Plus" @click="openCreateAsset">新建素材</el-button>
         <el-button :icon="PriceTag" @click="goTagsPage">标签管理</el-button>
+      </template>
+
+      <!-- 批量操作栏 -->
+      <template #selection-bar="{ count, clear }">
+        <BatchActionBar :count="count" @clear="clear" />
       </template>
 
       <!-- 缩略图列 -->
