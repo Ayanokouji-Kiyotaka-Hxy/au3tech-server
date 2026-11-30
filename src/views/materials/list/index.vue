@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { materialsApi } from '@/api';
-import { checkBatchLimit, runBatch, showBatchResult } from '@/utils/batch';
+import {
+  checkBatchLimit,
+  runBatch,
+  showBatchResult,
+  type BatchFailure,
+} from '@/utils/batch';
 import {
   BatchActionBar,
   FormDialog,
@@ -264,6 +269,33 @@ const onDelete = async (row: Material) => {
 // ! ----- 批量删除 -----
 //#region
 const batchDeleting = ref(false);
+const batchDeleteFailures = ref<BatchFailure<Material>[]>([]);
+
+const executeBatchDelete = async (items: Material[]) => {
+  const result = await runBatch(
+    items,
+    (row) => materialsApi.deleteMaterial(row.id, { slient: true }),
+    (row) => row.name || `#${row.id}`,
+  );
+
+  batchDeleteFailures.value = result.failed;
+  proTableRef.value?.clearSelection();
+  await proTableRef.value?.refresh();
+  await showBatchResult(
+    '删除',
+    result,
+    '材料',
+    result.failed.length > 0 ? retryBatchDelete : undefined,
+  );
+};
+
+const retryBatchDelete = async () => {
+  const items = batchDeleteFailures.value.flatMap((failure) =>
+    failure.item ? [failure.item] : [],
+  );
+  if (items.length === 0) return;
+  await executeBatchDelete(items);
+};
 
 const onBatchDelete = async (selected: Material[]) => {
   if (selected.length === 0 || batchDeleting.value) return;
@@ -285,15 +317,7 @@ const onBatchDelete = async (selected: Material[]) => {
 
   batchDeleting.value = true;
   try {
-    const { succeeded, failed } = await runBatch(
-      selected,
-      (row) => materialsApi.deleteMaterial(row.id, { slient: true }),
-      (row) => row.name || `#${row.id}`,
-    );
-
-    proTableRef.value?.clearSelection();
-    await proTableRef.value?.refresh();
-    await showBatchResult('删除', succeeded, failed, '材料');
+    await executeBatchDelete(selected);
   } finally {
     batchDeleting.value = false;
   }
@@ -314,6 +338,7 @@ onMounted(() => {
       :request="materialsApi.listMaterials"
       :search-fields="searchFields"
       :selectable="true"
+      :cross-page-selection="true"
     >
       <template #toolbar>
         <el-button type="primary" :icon="Plus" @click="openCreate">新建材料</el-button>

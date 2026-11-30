@@ -9,7 +9,12 @@ import {
   type SearchField,
 } from '@/components';
 import type { AssetTag, AssetTagPayload } from '@/types';
-import { checkBatchLimit, runBatch, showBatchResult } from '@/utils/batch';
+import {
+  checkBatchLimit,
+  runBatch,
+  showBatchResult,
+  type BatchFailure,
+} from '@/utils/batch';
 import { formatTime, localeLabel } from '@/utils/tools';
 import { Delete, Edit, Plus, Setting } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -105,6 +110,33 @@ const onDelete = async (row: AssetTag) => {
 // ! ----- 批量删除 -----
 //#region
 const batchDeleting = ref(false);
+const batchDeleteFailures = ref<BatchFailure<AssetTag>[]>([]);
+
+const executeBatchDelete = async (items: AssetTag[]) => {
+  const result = await runBatch(
+    items,
+    (row) => assetsApi.deleteTag(row.id, { slient: true }),
+    (row) => row.name || `#${row.id}`,
+  );
+
+  batchDeleteFailures.value = result.failed;
+  proTableRef.value?.clearSelection();
+  await proTableRef.value?.refresh();
+  await showBatchResult(
+    '删除',
+    result,
+    '标签',
+    result.failed.length > 0 ? retryBatchDelete : undefined,
+  );
+};
+
+const retryBatchDelete = async () => {
+  const items = batchDeleteFailures.value.flatMap((failure) =>
+    failure.item ? [failure.item] : [],
+  );
+  if (items.length === 0) return;
+  await executeBatchDelete(items);
+};
 
 const onBatchDelete = async (selected: AssetTag[]) => {
   if (selected.length === 0 || batchDeleting.value) return;
@@ -122,15 +154,7 @@ const onBatchDelete = async (selected: AssetTag[]) => {
 
   batchDeleting.value = true;
   try {
-    const { succeeded, failed } = await runBatch(
-      selected,
-      (row) => assetsApi.deleteTag(row.id, { slient: true }),
-      (row) => row.name || `#${row.id}`,
-    );
-
-    proTableRef.value?.clearSelection();
-    await proTableRef.value?.refresh();
-    await showBatchResult('删除', succeeded, failed, '标签');
+    await executeBatchDelete(selected);
   } finally {
     batchDeleting.value = false;
   }
@@ -150,6 +174,7 @@ const goI18n = (row: AssetTag) => {
       :request="requestTags"
       :search-fields="searchFields"
       :selectable="true"
+      :cross-page-selection="true"
     >
       <template #toolbar>
         <el-button type="primary" :icon="Plus" @click="openCreate">新建标签</el-button>

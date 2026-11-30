@@ -7,7 +7,12 @@ import { BatchActionBar, DictTag, FormDialog, ProTable } from '@/components';
 import type { FormField } from '@/components/FormDialog/types';
 import type { ProTableColumn, SearchField } from '@/components/ProTable/types';
 import * as usersApi from '@/api/users';
-import { checkBatchLimit, runBatch, showBatchResult } from '@/utils/batch';
+import {
+  checkBatchLimit,
+  runBatch,
+  showBatchResult,
+  type BatchFailure,
+} from '@/utils/batch';
 import { useAuthStore } from '@/stores/auth';
 import type {
   AdminUser,
@@ -208,14 +213,45 @@ const onDeleteUser = async (row: AdminUser) => {
 // ! ----- 批量删除 -----
 //#region
 const batchDeleting = ref(false);
+const batchDeleteFailures = ref<BatchFailure<AdminUser>[]>([]);
+
+const executeBatchDelete = async (
+  items: AdminUser[],
+  skipped: BatchFailure<AdminUser>[] = [],
+) => {
+  const result = await runBatch(
+    items,
+    (row) => usersApi.deleteUser(row.id, { slient: true }),
+    (row) => row.name || `#${row.id}`,
+  );
+  const failures = [...result.failed, ...skipped];
+
+  batchDeleteFailures.value = failures;
+  proTableRef.value?.clearSelection();
+  await proTableRef.value?.refresh();
+  await showBatchResult(
+    '删除',
+    { succeeded: result.succeeded, failed: failures },
+    '用户',
+    failures.length > 0 ? retryBatchDelete : undefined,
+  );
+};
+
+const retryBatchDelete = async () => {
+  const items = batchDeleteFailures.value.flatMap((failure) =>
+    failure.item ? [failure.item] : [],
+  );
+  if (items.length === 0) return;
+  await executeBatchDelete(items);
+};
 
 const onBatchDeleteUsers = async (selected: AdminUser[]) => {
   if (selected.length === 0 || batchDeleting.value) return;
 
   const targets = selected.filter((row) => row.id !== currentUserId.value);
-  const skipped = selected
+  const skipped: BatchFailure<AdminUser>[] = selected
     .filter((row) => row.id === currentUserId.value)
-    .map((row) => `${row.name || `#${row.id}`}（不能删除当前登录用户）`);
+    .map((row) => ({ label: row.name || `#${row.id}`, reason: '不能删除当前登录用户' }));
 
   if (targets.length === 0) {
     ElMessage.warning('不能删除当前登录用户');
@@ -236,15 +272,7 @@ const onBatchDeleteUsers = async (selected: AdminUser[]) => {
 
   batchDeleting.value = true;
   try {
-    const { succeeded, failed } = await runBatch(
-      targets,
-      (row) => usersApi.deleteUser(row.id, { slient: true }),
-      (row) => row.name || `#${row.id}`,
-    );
-
-    proTableRef.value?.clearSelection();
-    await proTableRef.value?.refresh();
-    await showBatchResult('删除', succeeded, [...failed, ...skipped], '用户');
+    await executeBatchDelete(targets, skipped);
   } finally {
     batchDeleting.value = false;
   }
@@ -260,6 +288,7 @@ const onBatchDeleteUsers = async (selected: AdminUser[]) => {
       :request="usersApi.listUsers"
       :search-fields="searchFields"
       :selectable="true"
+      :cross-page-selection="true"
     >
       <template #toolbar>
         <el-button type="primary" :icon="Plus" @click="openCreate">新建用户</el-button>

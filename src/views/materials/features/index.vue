@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { materialsApi } from '@/api';
-import { checkBatchLimit, runBatch, showBatchResult } from '@/utils/batch';
+import {
+  checkBatchLimit,
+  runBatch,
+  showBatchResult,
+  type BatchFailure,
+} from '@/utils/batch';
 import {
   BatchActionBar,
   ProTable,
@@ -137,6 +142,33 @@ const onDelete = async (row: MaterialFeature) => {
 // ! ----- 批量删除 -----
 //#region
 const batchDeleting = ref(false);
+const batchDeleteFailures = ref<BatchFailure<MaterialFeature>[]>([]);
+
+const executeBatchDelete = async (items: MaterialFeature[]) => {
+  const result = await runBatch(
+    items,
+    (row) => materialsApi.deleteFeature(row.id, { slient: true }),
+    (row) => row.content || `#${row.id}`,
+  );
+
+  batchDeleteFailures.value = result.failed;
+  proTableRef.value?.clearSelection();
+  await proTableRef.value?.reload();
+  await showBatchResult(
+    '删除',
+    result,
+    '特性',
+    result.failed.length > 0 ? retryBatchDelete : undefined,
+  );
+};
+
+const retryBatchDelete = async () => {
+  const items = batchDeleteFailures.value.flatMap((failure) =>
+    failure.item ? [failure.item] : [],
+  );
+  if (items.length === 0) return;
+  await executeBatchDelete(items);
+};
 
 const onBatchDelete = async (selected: MaterialFeature[]) => {
   if (selected.length === 0 || batchDeleting.value) return;
@@ -158,15 +190,7 @@ const onBatchDelete = async (selected: MaterialFeature[]) => {
 
   batchDeleting.value = true;
   try {
-    const { succeeded, failed } = await runBatch(
-      selected,
-      (row) => materialsApi.deleteFeature(row.id, { slient: true }),
-      (row) => row.content || `#${row.id}`,
-    );
-
-    proTableRef.value?.clearSelection();
-    await proTableRef.value?.reload();
-    await showBatchResult('删除', succeeded, failed, '特性');
+    await executeBatchDelete(selected);
   } finally {
     batchDeleting.value = false;
   }
@@ -182,6 +206,7 @@ const onBatchDelete = async (selected: MaterialFeature[]) => {
       :request="materialsApi.listFeatures"
       :search-fields="searchFields"
       :selectable="true"
+      :cross-page-selection="true"
     >
       <template #toolbar>
         <el-button type="primary" :icon="Plus" @click="openCreate">新建特性</el-button>

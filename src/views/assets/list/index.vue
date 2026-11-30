@@ -10,7 +10,12 @@ import {
 } from '@/components';
 import type { AssetTag, DesignAsset, DesignAssetPayload } from '@/types';
 import * as assetsApi from '@/api/assets';
-import { checkBatchLimit, runBatch, showBatchResult } from '@/utils/batch';
+import {
+  checkBatchLimit,
+  runBatch,
+  showBatchResult,
+  type BatchFailure,
+} from '@/utils/batch';
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import { Delete, Edit, Plus, PriceTag, Setting } from '@element-plus/icons-vue';
 import FormDialog from '@/components/FormDialog/FormDialog.vue';
@@ -182,6 +187,33 @@ const batchEditFieldLabel = computed(
 );
 
 const assetLabel = (row: DesignAsset) => row.name || `#${row.id}`;
+const batchDeleteFailures = ref<BatchFailure<DesignAsset>[]>([]);
+
+const executeBatchDelete = async (items: DesignAsset[]) => {
+  const result = await runBatch(
+    items,
+    (row) => assetsApi.deleteAsset(row.id, { slient: true }),
+    assetLabel,
+  );
+
+  batchDeleteFailures.value = result.failed;
+  proTableRef.value?.clearSelection();
+  await proTableRef.value?.refresh();
+  await showBatchResult(
+    '删除',
+    result,
+    '素材',
+    result.failed.length > 0 ? retryBatchDelete : undefined,
+  );
+};
+
+const retryBatchDelete = async () => {
+  const items = batchDeleteFailures.value.flatMap((failure) =>
+    failure.item ? [failure.item] : [],
+  );
+  if (items.length === 0) return;
+  await executeBatchDelete(items);
+};
 
 const onBatchDelete = async (selected: DesignAsset[]) => {
   if (selected.length === 0 || batchDeleting.value) return;
@@ -203,15 +235,7 @@ const onBatchDelete = async (selected: DesignAsset[]) => {
 
   batchDeleting.value = true;
   try {
-    const { succeeded, failed } = await runBatch(
-      selected,
-      (row) => assetsApi.deleteAsset(row.id, { slient: true }),
-      assetLabel,
-    );
-
-    proTableRef.value?.clearSelection();
-    await proTableRef.value?.refresh();
-    await showBatchResult('删除', succeeded, failed, '素材');
+    await executeBatchDelete(selected);
   } finally {
     batchDeleting.value = false;
   }
@@ -262,7 +286,7 @@ const onSubmitBatchEdit = async () => {
 
   batchEditing.value = true;
   try {
-    const { succeeded, failed } = await runBatch(
+    const result = await runBatch(
       batchEditRows.value,
       (row) =>
         assetsApi
@@ -274,7 +298,7 @@ const onSubmitBatchEdit = async () => {
     batchEditVisible.value = false;
     proTableRef.value?.clearSelection();
     await proTableRef.value?.refresh();
-    await showBatchResult('编辑', succeeded, failed, '素材');
+    await showBatchResult('编辑', result, '素材');
   } finally {
     batchEditing.value = false;
   }
@@ -339,7 +363,7 @@ const onSubmitBatchTag = async () => {
 
   batchTagging.value = true;
   try {
-    const { succeeded, failed } = await runBatch(
+    const result = await runBatch(
       batchTagRows.value,
       (row) =>
         assetsApi
@@ -356,7 +380,7 @@ const onSubmitBatchTag = async () => {
     proTableRef.value?.clearSelection();
     await proTableRef.value?.refresh();
     await loadTags();
-    await showBatchResult('关联标签', succeeded, failed, '素材');
+    await showBatchResult('关联标签', result, '素材');
   } finally {
     batchTagging.value = false;
   }
@@ -380,6 +404,7 @@ onMounted(() => {
       :request="assetsApi.listAssets"
       :search-fields="searchFields"
       :selectable="true"
+      :cross-page-selection="true"
     >
       <!-- 工具栏 -->
       <template #toolbar>
@@ -388,17 +413,17 @@ onMounted(() => {
       </template>
 
       <!-- 批量操作栏 -->
-      <template #selection-bar="{ count, selected, clear }">
+      <template #selection-bar="{ count, selected, clear, selectAllLoading }">
         <BatchActionBar
           :count="count"
-          :loading="batchDeleting || batchEditing || batchTagging"
+          :loading="batchDeleting || batchEditing || batchTagging || selectAllLoading"
           @clear="clear"
         >
           <el-button
             text
             type="primary"
             :icon="Edit"
-            :disabled="batchDeleting || batchTagging"
+            :disabled="selectAllLoading || batchDeleting || batchTagging"
             @click="openBatchEdit(selected)"
           >
             批量编辑
@@ -407,7 +432,7 @@ onMounted(() => {
             text
             type="success"
             :icon="PriceTag"
-            :disabled="batchDeleting || batchEditing"
+            :disabled="selectAllLoading || batchDeleting || batchEditing"
             @click="openBatchTag(selected)"
           >
             批量标签
@@ -417,7 +442,7 @@ onMounted(() => {
             type="danger"
             :icon="Delete"
             :loading="batchDeleting"
-            :disabled="batchEditing || batchTagging"
+            :disabled="selectAllLoading || batchEditing || batchTagging"
             @click="onBatchDelete(selected)"
           >
             批量删除

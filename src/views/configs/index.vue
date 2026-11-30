@@ -5,7 +5,12 @@ import { Delete, Edit, Plus, Refresh } from '@element-plus/icons-vue';
 import { BatchActionBar, FormDialog, JsonEditor } from '@/components';
 import type { FormField } from '@/components/FormDialog/types';
 import * as configsApi from '@/api/configs';
-import { checkBatchLimit, runBatch, showBatchResult } from '@/utils/batch';
+import {
+  checkBatchLimit,
+  runBatch,
+  showBatchResult,
+  type BatchFailure,
+} from '@/utils/batch';
 import type { MachineConfig, MachineConfigPayload } from '@/types';
 import { formatTime } from '@/utils/tools';
 
@@ -29,6 +34,7 @@ const loadConfigs = async () => {
 const tableRef = useTemplateRef<TableInstance>('tableRef');
 const selectedRows = ref<MachineConfig[]>([]);
 const batchDeleting = ref(false);
+const batchDeleteFailures = ref<BatchFailure<MachineConfig>[]>([]);
 
 const handleSelectionChange = (rows: MachineConfig[]) => {
   selectedRows.value = rows;
@@ -37,6 +43,32 @@ const handleSelectionChange = (rows: MachineConfig[]) => {
 const clearSelection = () => {
   selectedRows.value = [];
   tableRef.value?.clearSelection?.();
+};
+
+const executeBatchDelete = async (items: MachineConfig[]) => {
+  const result = await runBatch(
+    items,
+    (row) => configsApi.deleteConfig(row.machineId, { slient: true }),
+    (row) => row.machineName || row.machineId,
+  );
+
+  batchDeleteFailures.value = result.failed;
+  clearSelection();
+  await loadConfigs();
+  await showBatchResult(
+    '删除',
+    result,
+    '配置',
+    result.failed.length > 0 ? retryBatchDelete : undefined,
+  );
+};
+
+const retryBatchDelete = async () => {
+  const items = batchDeleteFailures.value.flatMap((failure) =>
+    failure.item ? [failure.item] : [],
+  );
+  if (items.length === 0) return;
+  await executeBatchDelete(items);
 };
 
 const onBatchDelete = async () => {
@@ -55,15 +87,7 @@ const onBatchDelete = async () => {
 
   batchDeleting.value = true;
   try {
-    const { succeeded, failed } = await runBatch(
-      selectedRows.value,
-      (row) => configsApi.deleteConfig(row.machineId, { slient: true }),
-      (row) => row.machineName || row.machineId,
-    );
-
-    clearSelection();
-    await loadConfigs();
-    await showBatchResult('删除', succeeded, failed, '配置');
+    await executeBatchDelete(selectedRows.value);
   } finally {
     batchDeleting.value = false;
   }

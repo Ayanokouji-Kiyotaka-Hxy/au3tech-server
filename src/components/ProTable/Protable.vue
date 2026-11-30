@@ -3,13 +3,14 @@
   lang="ts"
   generic="T extends Record<string, any> = any, Q extends Record<string, any> = Record<string, any>"
 >
-import { computed, onMounted, ref, useTemplateRef } from 'vue';
+import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef } from 'vue';
 import type { ProTableColumn, ProTableRequest, SearchField } from './types';
 import type { PageResult } from '@/types';
 import { Refresh, Search } from '@element-plus/icons-vue';
-import type { TableInstance } from 'element-plus';
+import { ElMessage, type TableInstance } from 'element-plus';
 import { dictOptions } from '@/constants/dict';
 import { BatchActionBar } from '@/components/BatchActionBar';
+import { BATCH_MAX } from '@/utils/batch';
 
 defineOptions({ inheritAttrs: false });
 
@@ -34,6 +35,8 @@ interface Props {
   rowKey?: string;
   /** 是否显示多选列 */
   selectable?: boolean;
+  /** 是否保留跨页选择并支持全选筛选结果 */
+  crossPageSelection?: boolean;
   /** 挂载后是否立即请求 */
   immediate?: boolean;
   /** 空态文案 */
@@ -49,6 +52,7 @@ const props = withDefaults(defineProps<Props>(), {
   pageSizes: () => [10, 20, 50, 100],
   rowKey: 'id',
   selectable: false,
+  crossPageSelection: false,
   immediate: true,
   emptyText: '暂无数据',
 });
@@ -65,7 +69,14 @@ defineSlots<{
   [key: `col-${string}`]: (props: { row: T; $index: number }) => unknown;
   toolbar?: () => unknown;
   'toolbar-extra'?: () => unknown;
-  'selection-bar'?: (props: { selected: T[]; count: number; clear: () => void }) => unknown;
+  'selection-bar'?: (props: {
+    selected: T[];
+    count: number;
+    total: number;
+    selectAll: () => Promise<void>;
+    selectAllLoading: boolean;
+    clear: () => void;
+  }) => unknown;
   empty?: () => unknown;
 }>();
 
@@ -79,6 +90,8 @@ const page = ref(1);
 const size = ref(props.defaultPageSize);
 const searchForm = ref<Record<string, unknown>>({});
 const selectedRows = ref<T[]>([]) as import('vue').Ref<T[]>;
+const selectedMap = shallowRef<Map<string, T>>(new Map());
+const selectAllLoading = ref(false);
 //#endregion
 
 // ! ----- 初始化搜索表单 -----
@@ -93,31 +106,34 @@ const initSearchForm = () => {
 // ! ----- 请求 -----
 //#region
 let requestSeq = 0;
+const buildRequestParams = (targetPage: number, targetSize: number) => {
+  const raw = {
+    ...props.initialQuery,
+    ...searchForm.value,
+    page: targetPage,
+    size: targetSize,
+  };
+
+  return Object.fromEntries(
+    Object.entries(raw).filter(([, v]) => {
+      if (v === '' || v === null || v === undefined) return false;
+      if (Array.isArray(v) && v.length === 0) return false;
+      return true;
+    }),
+  ) as Q & { page: number; size: number };
+};
+
 const fetchData = async () => {
   const seq = ++requestSeq;
   loading.value = true;
   try {
-    const raw = {
-      ...props.initialQuery,
-      ...searchForm.value,
-      page: page.value,
-      size: size.value,
-    };
-
-    const params = Object.fromEntries(
-      Object.entries(raw).filter(([, v]) => {
-        if (v === '' || v === null || v === undefined) return false;
-        if (Array.isArray(v) && v.length === 0) return false;
-        return true;
-      }),
-    ) as Q & { page: number; size: number };
-
+    const params = buildRequestParams(page.value, size.value);
     const res = await props.request(params);
     if (seq !== requestSeq) return;
 
     rows.value = res.data;
     total.value = res.total || 0;
-    clearSelection();
+    if (!props.crossPageSelection) clearSelection();
 
     emit('loaded', res);
   } catch {
@@ -147,20 +163,38 @@ const handleReset = () => {
 
 const handlePageChange = (p: number) => {
   page.value = p;
-  clearSelection();
+  if (!props.crossPageSelection) clearSelection();
   fetchData();
 };
 
 const handleSizeChange = (s: number) => {
   size.value = Math.min(s, 100);
   page.value = 1;
-  clearSelection();
+  if (!props.crossPageSelection) clearSelection();
   fetchData();
 };
 
-const handleSelectionChange = (rows: T[]) => {
-  selectedRows.value = rows;
-  emit('selection-change', rows);
+const getRowKey = (row: T) => String((row as Record<string, unknown>)[props.rowKey]);
+
+const syncSelection = () => {
+  selectedRows.value = Array.from(selectedMap.value.values());
+  emit('selection-change', selectedRows.value);
+};
+
+const handleSelectionChange = (visibleRows: T[]) => {
+  if (!props.crossPageSelection) {
+    selectedRows.value = visibleRows;
+    emit('selection-change', visibleRows);
+    return;
+  }
+
+  const selectedKeys = new Set(visibleRows.map(getRowKey));
+  rows.value.forEach((row) => {
+    const key = getRowKey(row);
+    if (selectedKeys.has(key)) selectedMap.value.set(key, row);
+    else selectedMap.value.delete(key);
+  });
+  syncSelection();
 };
 //#endregion
 
@@ -180,8 +214,37 @@ const getSelection = (): T[] => {
 };
 
 const clearSelection = () => {
+  selectedMap.value = new Map();
   selectedRows.value = [];
   tableRef.value?.clearSelection?.();
+};
+
+const selectAllFiltered = async () => {
+  if (!props.selectable || total.value === 0 || selectAllLoading.value) return;
+
+  if (total.value > BATCH_MAX) {
+    ElMessage.warning(`筛选结果超过 ${BATCH_MAX} 条，请缩小范围后再全选`);
+    return;
+  }
+
+  selectAllLoading.value = true;
+  try {
+    const all: T[] = [];
+    const pageCount = Math.ceil(total.value / 100);
+    for (let p = 1; p <= pageCount; p += 1) {
+      const res = await props.request(buildRequestParams(p, 100));
+      all.push(...res.data);
+    }
+
+    selectedMap.value = new Map(all.map((row) => [getRowKey(row), row]));
+    selectedRows.value = all;
+    emit('selection-change', all);
+
+    await nextTick();
+    rows.value.forEach((row) => tableRef.value?.toggleRowSelection(row, true));
+  } finally {
+    selectAllLoading.value = false;
+  }
 };
 
 defineExpose({
@@ -189,6 +252,7 @@ defineExpose({
   reload,
   getSelection,
   clearSelection,
+  selectAllFiltered,
 });
 //#endregion
 
@@ -318,6 +382,16 @@ onMounted(() => {
       </div>
       <div class="pro-table__toolbar-right">
         <slot name="toolbar-extra" />
+        <el-button
+          v-if="selectable && crossPageSelection"
+          text
+          type="primary"
+          :loading="selectAllLoading"
+          :disabled="loading"
+          @click="selectAllFiltered"
+        >
+          全选筛选结果
+        </el-button>
         <el-tooltip content="刷新" placement="top">
           <el-button circle :icon="Refresh" :loading="loading" @click="refresh" />
         </el-tooltip>
@@ -330,6 +404,9 @@ onMounted(() => {
       name="selection-bar"
       :selected="selectedRows"
       :count="selectedCount"
+      :total="total"
+      :select-all="selectAllFiltered"
+      :select-all-loading="selectAllLoading"
       :clear="clearSelection"
     >
       <BatchActionBar :count="selectedCount" :total="total" @clear="clearSelection" />

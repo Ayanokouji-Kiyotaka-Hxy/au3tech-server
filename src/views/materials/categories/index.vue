@@ -5,7 +5,12 @@ import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue';
 import * as materialsApi from '@/api/materials';
 import { BatchActionBar, FormDialog, type FormField } from '@/components';
 import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
-import { checkBatchLimit, runBatch, showBatchResult } from '@/utils/batch';
+import {
+  checkBatchLimit,
+  runBatchSequential,
+  showBatchResult,
+  type BatchFailure,
+} from '@/utils/batch';
 import { useRouter } from 'vue-router';
 import { getDictLabel } from '@/constants/dict';
 import { formatTime } from '@/utils/tools';
@@ -41,6 +46,7 @@ const loadTree = async () => {
 const tableRef = useTemplateRef<TableInstance>('tableRef');
 const selectedRows = ref<MaterialCategory[]>([]);
 const batchDeleting = ref(false);
+const batchDeleteFailures = ref<BatchFailure<MaterialCategory>[]>([]);
 
 const handleSelectionChange = (rows: MaterialCategory[]) => {
   selectedRows.value = rows;
@@ -172,22 +178,68 @@ const onDelete = async (row: MaterialCategory) => {
 
 // ! ----- 批量删除 -----
 //#region
+interface CategoryTreeNode {
+  row: MaterialCategory;
+  depth: number;
+}
+
+const flattenCategoryTree = (nodes: MaterialCategory[], depth = 0): CategoryTreeNode[] =>
+  nodes.flatMap<CategoryTreeNode>((node) => [
+    { row: node, depth },
+    ...flattenCategoryTree(node.children ?? [], depth + 1),
+  ]);
+
+const buildDeleteOrder = (selected: MaterialCategory[]) => {
+  const selectedIds = new Set(selected.map((row) => row.id));
+  const unique = new Map<number, { row: MaterialCategory; depth: number }>();
+
+  flattenCategoryTree(treeData.value).forEach((node) => {
+    if (selectedIds.has(node.row.id) && !unique.has(node.row.id)) unique.set(node.row.id, node);
+  });
+
+  return Array.from(unique.values())
+    .sort((a, b) => b.depth - a.depth)
+    .map((node) => node.row);
+};
+
+const executeBatchDelete = async (items: MaterialCategory[]) => {
+  const result = await runBatchSequential(
+    items,
+    (row) => materialsApi.deleteCategory(row.id, { slient: true }),
+    (row) => row.name || `#${row.id}`,
+  );
+
+  batchDeleteFailures.value = result.failed;
+  clearSelection();
+  await loadTree();
+  await showBatchResult(
+    '删除',
+    result,
+    '分类',
+    result.failed.length > 0 ? retryBatchDelete : undefined,
+  );
+};
+
+const retryBatchDelete = async () => {
+  const items = batchDeleteFailures.value.flatMap((failure) =>
+    failure.item ? [failure.item] : [],
+  );
+  if (items.length === 0) return;
+  await executeBatchDelete(items);
+};
+
 const onBatchDelete = async () => {
   if (selectedRows.value.length === 0 || batchDeleting.value) return;
 
-  const targets = selectedRows.value.filter((row) => !row.children?.length);
-  const skipped = selectedRows.value
-    .filter((row) => row.children && row.children.length > 0)
-    .map((row) => `${row.name || `#${row.id}`}（存在子分类）`);
-
-  if (targets.length === 0) {
-    ElMessage.warning('所选分类均存在子分类，请先删除或移动子分类');
-    return;
-  }
+  const targets = buildDeleteOrder(selectedRows.value);
+  if (targets.length === 0) return;
   if (!checkBatchLimit('删除', targets.length, '分类')) return;
 
   try {
-    const extra = skipped.length > 0 ? `，将跳过 ${skipped.length} 个存在子分类的分类` : '';
+    const extra =
+      targets.length > selectedRows.value.length
+        ? `，将自动包含 ${targets.length - selectedRows.value.length} 个子分类，并按子分类优先、父分类最后的顺序删除`
+        : '，将按子分类优先、父分类最后的顺序删除';
     await ElMessageBox.confirm(
       `确认删除选中的 ${targets.length} 个分类${extra}？此操作不可撤销。`,
       '批量删除确认',
@@ -199,15 +251,7 @@ const onBatchDelete = async () => {
 
   batchDeleting.value = true;
   try {
-    const { succeeded, failed } = await runBatch(
-      targets,
-      (row) => materialsApi.deleteCategory(row.id, { slient: true }),
-      (row) => row.name || `#${row.id}`,
-    );
-
-    clearSelection();
-    await loadTree();
-    await showBatchResult('删除', succeeded, [...failed, ...skipped], '分类');
+    await executeBatchDelete(targets);
   } finally {
     batchDeleting.value = false;
   }
