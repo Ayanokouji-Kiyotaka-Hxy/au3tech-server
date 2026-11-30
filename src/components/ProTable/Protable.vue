@@ -219,22 +219,32 @@ const clearSelection = () => {
   tableRef.value?.clearSelection?.();
 };
 
+const fetchAllRows = async (action: string) => {
+  if (total.value === 0) return [];
+
+  if (total.value > BATCH_MAX) {
+    ElMessage.warning(`筛选结果超过 ${BATCH_MAX} 条，请缩小范围后再${action}`);
+    return [];
+  }
+
+  const all: T[] = [];
+  const pageCount = Math.ceil(total.value / 100);
+  for (let p = 1; p <= pageCount; p += 1) {
+    const res = await props.request(buildRequestParams(p, 100));
+    all.push(...res.data);
+  }
+  return all;
+};
+
+const getAllData = () => fetchAllRows('导出');
+
 const selectAllFiltered = async () => {
   if (!props.selectable || total.value === 0 || selectAllLoading.value) return;
 
-  if (total.value > BATCH_MAX) {
-    ElMessage.warning(`筛选结果超过 ${BATCH_MAX} 条，请缩小范围后再全选`);
-    return;
-  }
-
   selectAllLoading.value = true;
   try {
-    const all: T[] = [];
-    const pageCount = Math.ceil(total.value / 100);
-    for (let p = 1; p <= pageCount; p += 1) {
-      const res = await props.request(buildRequestParams(p, 100));
-      all.push(...res.data);
-    }
+    const all = await fetchAllRows('全选');
+    if (all.length === 0) return;
 
     selectedMap.value = new Map(all.map((row) => [getRowKey(row), row]));
     selectedRows.value = all;
@@ -252,6 +262,7 @@ defineExpose({
   reload,
   getSelection,
   clearSelection,
+  getAllData,
   selectAllFiltered,
 });
 //#endregion

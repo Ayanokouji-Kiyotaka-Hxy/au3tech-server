@@ -17,7 +17,7 @@ import {
   type BatchFailure,
 } from '@/utils/batch';
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
-import { Delete, Download, Edit, Plus, PriceTag, Setting } from '@element-plus/icons-vue';
+import { ArrowDown, Delete, Download, Edit, Plus, PriceTag, Setting } from '@element-plus/icons-vue';
 import FormDialog from '@/components/FormDialog/FormDialog.vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { formatSize, formatTime, localeLabel } from '@/utils/tools';
@@ -79,9 +79,10 @@ const goTagsPage = () => {
 };
 //#endregion
 
-// ! ----- 导出当前页 -----
+// ! ----- 导出 -----
 //#region
 const currentRows = ref<DesignAsset[]>([]);
+const exporting = ref(false);
 
 // ProTable 的 loaded 事件携带当前页数据；导出直接使用该快照，避免重复请求。
 const handleLoaded = (result: PageResult<DesignAsset>) => {
@@ -103,15 +104,51 @@ const exportColumns: ExportColumn<DesignAsset>[] = [
   { title: '创建时间', value: (row) => formatTime(row.createdAt) },
 ];
 
+const exportDate = () => new Date().toISOString().slice(0, 10);
+
 const onExportCurrentPage = () => {
   if (currentRows.value.length === 0) {
     ElMessage.warning('当前页没有可导出的数据');
     return;
   }
 
-  const date = new Date().toISOString().slice(0, 10);
-  exportCsv(`素材_当前页_${date}`, currentRows.value, exportColumns);
+  exportCsv(`素材_当前页_${exportDate()}`, currentRows.value, exportColumns);
   ElMessage.success(`已导出当前页 ${currentRows.value.length} 条素材`);
+};
+
+const onExportFiltered = async () => {
+  if (exporting.value) return;
+  exporting.value = true;
+  try {
+    // 全部筛选结果按每页 100 条拉取后合并；上限 200 条与批量操作保持一致。
+    const rows = (await proTableRef.value?.getAllData()) ?? [];
+    if (rows.length === 0) return;
+
+    exportCsv(`素材_全部筛选结果_${exportDate()}`, rows, exportColumns);
+    ElMessage.success(`已导出 ${rows.length} 条素材`);
+  } catch {
+    ElMessage.error('导出失败，请稍后重试');
+  } finally {
+    exporting.value = false;
+  }
+};
+
+const onExportSelected = () => {
+  const rows = proTableRef.value?.getSelection() ?? [];
+  if (rows.length === 0) {
+    ElMessage.warning('请先选择要导出的素材');
+    return;
+  }
+  if (!checkBatchLimit('导出', rows.length, '素材')) return;
+
+  exportCsv(`素材_选中行_${exportDate()}`, rows, exportColumns);
+  ElMessage.success(`已导出 ${rows.length} 条素材`);
+};
+
+const onExportCommand = (command: string) => {
+  if (command === 'all') void onExportFiltered();
+  else if (command === 'selected') onExportSelected();
+  else onExportCurrentPage();
 };
 //#endregion
 
@@ -452,7 +489,19 @@ onMounted(() => {
       </template>
 
       <template #toolbar-extra>
-        <el-button text :icon="Download" @click="onExportCurrentPage">导出当前页</el-button>
+        <el-dropdown trigger="click" @command="onExportCommand">
+          <el-button text :icon="Download" :loading="exporting">
+            导出
+            <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+          </el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="current">导出当前页</el-dropdown-item>
+              <el-dropdown-item command="all">导出全部筛选结果</el-dropdown-item>
+              <el-dropdown-item command="selected">导出选中行</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </template>
 
       <!-- 批量操作栏 -->
