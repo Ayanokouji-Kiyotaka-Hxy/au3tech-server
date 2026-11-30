@@ -9,6 +9,7 @@ import type { PageResult } from '@/types';
 import { Refresh, Search } from '@element-plus/icons-vue';
 import type { TableInstance } from 'element-plus';
 import { dictOptions } from '@/constants/dict';
+import { BatchActionBar } from '@/components/BatchActionBar';
 
 defineOptions({ inheritAttrs: false });
 
@@ -55,6 +56,8 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
   /** 数据加载成功 */
   loaded: [result: PageResult<T>];
+  /** 选择项变化 */
+  'selection-change': [rows: T[]];
 }>();
 
 defineSlots<{
@@ -62,6 +65,7 @@ defineSlots<{
   [key: `col-${string}`]: (props: { row: T; $index: number }) => unknown;
   toolbar?: () => unknown;
   'toolbar-extra'?: () => unknown;
+  'selection-bar'?: (props: { selected: T[]; count: number; clear: () => void }) => unknown;
   empty?: () => unknown;
 }>();
 
@@ -74,6 +78,7 @@ const total = ref(0);
 const page = ref(1);
 const size = ref(props.defaultPageSize);
 const searchForm = ref<Record<string, unknown>>({});
+const selectedRows = ref<T[]>([]) as import('vue').Ref<T[]>;
 //#endregion
 
 // ! ----- 初始化搜索表单 -----
@@ -112,6 +117,7 @@ const fetchData = async () => {
 
     rows.value = res.data;
     total.value = res.total || 0;
+    clearSelection();
 
     emit('loaded', res);
   } catch {
@@ -128,24 +134,33 @@ const fetchData = async () => {
 //#region
 const handleSearch = () => {
   page.value = 1;
+  clearSelection();
   fetchData();
 };
 
 const handleReset = () => {
   initSearchForm();
   page.value = 1;
+  clearSelection();
   fetchData();
 };
 
 const handlePageChange = (p: number) => {
   page.value = p;
+  clearSelection();
   fetchData();
 };
 
 const handleSizeChange = (s: number) => {
   size.value = Math.min(s, 100);
   page.value = 1;
+  clearSelection();
   fetchData();
+};
+
+const handleSelectionChange = (rows: T[]) => {
+  selectedRows.value = rows;
+  emit('selection-change', rows);
 };
 //#endregion
 
@@ -161,10 +176,11 @@ const reload = () => {
 };
 
 const getSelection = (): T[] => {
-  return tableRef.value?.getSelectionRows?.() ?? [];
+  return selectedRows.value;
 };
 
 const clearSelection = () => {
+  selectedRows.value = [];
   tableRef.value?.clearSelection?.();
 };
 
@@ -179,6 +195,7 @@ defineExpose({
 // ! ----- 计算属性 -----
 //#region
 const visibleColumns = computed(() => props.columns.filter((c) => c.visible !== false));
+const selectedCount = computed(() => selectedRows.value.length);
 
 const colKey = (col: ProTableColumn<T>, i: number) => {
   return col.prop || col.type || col.label || `col-${i}`;
@@ -307,6 +324,17 @@ onMounted(() => {
       </div>
     </div>
 
+    <!-- 批量操作栏 -->
+    <slot
+      v-if="selectable && selectedCount > 0"
+      name="selection-bar"
+      :selected="selectedRows"
+      :count="selectedCount"
+      :clear="clearSelection"
+    >
+      <BatchActionBar :count="selectedCount" :total="total" @clear="clearSelection" />
+    </slot>
+
     <!-- 表格 -->
     <el-table
       ref="tableRef"
@@ -315,6 +343,7 @@ onMounted(() => {
       :data="rows"
       :row-key="rowKey"
       class="pro-table__table"
+      @selection-change="handleSelectionChange"
     >
       <el-table-column v-if="selectable" type="selection" width="48" fixed="left" align="center" />
       <el-table-column

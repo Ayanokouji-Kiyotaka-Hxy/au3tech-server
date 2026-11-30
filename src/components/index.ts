@@ -1,3 +1,4 @@
+export * from './BatchActionBar';
 export * from './DictSelect';
 export * from './DictTag';
 export * from './FormDialog';
