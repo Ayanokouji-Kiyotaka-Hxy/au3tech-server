@@ -32,8 +32,8 @@ export function updateCategory(id: number, data: MaterialCategoryPayload) {
   return http.put<MaterialCategory>(`/materials/categories/${id}`, data);
 }
 
-export function deleteCategory(id: number) {
-  return http.delete<void>(`/materials/categories/${id}`);
+export function deleteCategory(id: number, config?: AxiosRequestConfig) {
+  return http.delete<void>(`/materials/categories/${id}`, config);
 }
 
 // ---------- 特性（只读，CRUD 属 B7 可裁剪） ----------

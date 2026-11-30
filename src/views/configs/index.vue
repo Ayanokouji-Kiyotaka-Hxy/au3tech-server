@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { onMounted, ref, useTemplateRef } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
 import { Delete, Edit, Plus, Refresh } from '@element-plus/icons-vue';
-import { FormDialog, JsonEditor } from '@/components';
+import { BatchActionBar, FormDialog, JsonEditor } from '@/components';
 import type { FormField } from '@/components/FormDialog/types';
 import * as configsApi from '@/api/configs';
+import { checkBatchLimit, runBatch, showBatchResult } from '@/utils/batch';
 import type { MachineConfig, MachineConfigPayload } from '@/types';
 import { formatTime } from '@/utils/tools';
 
@@ -22,6 +23,52 @@ const loadConfigs = async () => {
     loading.value = false;
   }
 };
+
+// ! ----- 多选与批量删除 -----
+//#region
+const tableRef = useTemplateRef<TableInstance>('tableRef');
+const selectedRows = ref<MachineConfig[]>([]);
+const batchDeleting = ref(false);
+
+const handleSelectionChange = (rows: MachineConfig[]) => {
+  selectedRows.value = rows;
+};
+
+const clearSelection = () => {
+  selectedRows.value = [];
+  tableRef.value?.clearSelection?.();
+};
+
+const onBatchDelete = async () => {
+  if (selectedRows.value.length === 0 || batchDeleting.value) return;
+  if (!checkBatchLimit('删除', selectedRows.value.length, '机器配置')) return;
+
+  try {
+    await ElMessageBox.confirm(
+      `确认删除选中的 ${selectedRows.value.length} 台机器配置？该操作不可恢复。`,
+      '批量删除确认',
+      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' },
+    );
+  } catch {
+    return;
+  }
+
+  batchDeleting.value = true;
+  try {
+    const { succeeded, failed } = await runBatch(
+      selectedRows.value,
+      (row) => configsApi.deleteConfig(row.machineId, { slient: true }),
+      (row) => row.machineName || row.machineId,
+    );
+
+    clearSelection();
+    await loadConfigs();
+    await showBatchResult('删除', succeeded, failed, '配置');
+  } finally {
+    batchDeleting.value = false;
+  }
+};
+//#endregion
 
 // ! ----- 表单 -----
 const dialogRef = useTemplateRef('dialogRef');
@@ -107,13 +154,33 @@ onMounted(loadConfigs);
         </div>
       </template>
 
+      <BatchActionBar
+        v-if="selectedRows.length > 0"
+        :count="selectedRows.length"
+        :loading="batchDeleting"
+        @clear="clearSelection"
+      >
+        <el-button
+          text
+          type="danger"
+          :icon="Delete"
+          :loading="batchDeleting"
+          @click="onBatchDelete"
+        >
+          批量删除
+        </el-button>
+      </BatchActionBar>
+
       <el-table
+        ref="tableRef"
         v-loading="loading"
         :data="rows"
         row-key="machineId"
         stripe
         empty-text="暂无机器配置，点击「新增配置」开始"
+        @selection-change="handleSelectionChange"
       >
+        <el-table-column type="selection" width="48" fixed="left" />
         <el-table-column prop="machineId" label="机器 ID" width="150">
           <template #default="{ row }">
             <span class="machine-id">{{ row.machineId }}</span>

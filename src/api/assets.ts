@@ -55,6 +55,6 @@ export function updateTag(id: number, data: AssetTagPayload) {
   return http.put<AssetTag>(`/assets/tags/${id}`, data);
 }
 
-export function deleteTag(id: number) {
-  return http.delete<void>(`/assets/tags/${id}`);
+export function deleteTag(id: number, config?: AxiosRequestConfig) {
+  return http.delete<void>(`/assets/tags/${id}`, config);
 }

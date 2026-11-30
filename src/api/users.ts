@@ -1,4 +1,5 @@
 import { http } from '@/utils/request';
+import type { AxiosRequestConfig } from 'axios';
 import type {
   AdminUser,
   CreateUserPayload,
@@ -24,6 +25,6 @@ export function resetUserPassword(id: number, data: ResetPasswordPayload) {
   return http.put<void>(`/users/${id}/password`, data);
 }
 
-export function deleteUser(id: number) {
-  return http.delete<void>(`/users/${id}`);
+export function deleteUser(id: number, config?: AxiosRequestConfig) {
+  return http.delete<void>(`/users/${id}`, config);
 }

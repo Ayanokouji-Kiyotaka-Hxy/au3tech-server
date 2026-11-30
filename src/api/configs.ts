@@ -1,4 +1,5 @@
 import { http } from '@/utils/request';
+import type { AxiosRequestConfig } from 'axios';
 import type { MachineBasic, MachineConfig, MachineConfigPayload } from '@/types';
 
 export function listConfigs() {
@@ -21,6 +22,6 @@ export function updateConfig(machineId: string, data: MachineConfigPayload) {
   return http.put<MachineConfig>(`/configs/${machineId}`, data);
 }
 
-export function deleteConfig(machineId: string) {
-  return http.delete<void>(`/configs/${machineId}`);
+export function deleteConfig(machineId: string, config?: AxiosRequestConfig) {
+  return http.delete<void>(`/configs/${machineId}`, config);
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { assetsApi } from '@/api';
 import {
+  BatchActionBar,
   ProTable,
   FormDialog,
   type FormField,
@@ -8,10 +9,11 @@ import {
   type SearchField,
 } from '@/components';
 import type { AssetTag, AssetTagPayload } from '@/types';
+import { checkBatchLimit, runBatch, showBatchResult } from '@/utils/batch';
 import { formatTime, localeLabel } from '@/utils/tools';
 import { Delete, Edit, Plus, Setting } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { useTemplateRef } from 'vue';
+import { ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
 
 const router = useRouter();
@@ -100,6 +102,41 @@ const onDelete = async (row: AssetTag) => {
   await proTableRef.value?.refresh();
 };
 
+// ! ----- 批量删除 -----
+//#region
+const batchDeleting = ref(false);
+
+const onBatchDelete = async (selected: AssetTag[]) => {
+  if (selected.length === 0 || batchDeleting.value) return;
+  if (!checkBatchLimit('删除', selected.length, '标签')) return;
+
+  try {
+    await ElMessageBox.confirm(
+      `确认删除选中的 ${selected.length} 个标签？引用这些标签的素材将失去关联。`,
+      '批量删除确认',
+      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' },
+    );
+  } catch {
+    return;
+  }
+
+  batchDeleting.value = true;
+  try {
+    const { succeeded, failed } = await runBatch(
+      selected,
+      (row) => assetsApi.deleteTag(row.id, { slient: true }),
+      (row) => row.name || `#${row.id}`,
+    );
+
+    proTableRef.value?.clearSelection();
+    await proTableRef.value?.refresh();
+    await showBatchResult('删除', succeeded, failed, '标签');
+  } finally {
+    batchDeleting.value = false;
+  }
+};
+//#endregion
+
 const goI18n = (row: AssetTag) => {
   router.push({ name: 'AssetTagI18n', params: { id: row.id } });
 };
@@ -112,9 +149,25 @@ const goI18n = (row: AssetTag) => {
       :columns="columns"
       :request="requestTags"
       :search-fields="searchFields"
+      :selectable="true"
     >
       <template #toolbar>
         <el-button type="primary" :icon="Plus" @click="openCreate">新建标签</el-button>
+      </template>
+
+      <!-- 批量操作栏 -->
+      <template #selection-bar="{ count, selected, clear }">
+        <BatchActionBar :count="count" :loading="batchDeleting" @clear="clear">
+          <el-button
+            text
+            type="danger"
+            :icon="Delete"
+            :loading="batchDeleting"
+            @click="onBatchDelete(selected)"
+          >
+            批量删除
+          </el-button>
+        </BatchActionBar>
       </template>
 
       <template #col-locale="{ row }">

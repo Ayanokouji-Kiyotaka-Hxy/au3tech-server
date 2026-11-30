@@ -3,8 +3,9 @@ import type { MaterialCategory, MaterialCategoryPayload } from '@/types';
 import { Delete, Edit, FolderAdd, Plus, Refresh, Setting } from '@element-plus/icons-vue';
 import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue';
 import * as materialsApi from '@/api/materials';
-import { FormDialog, type FormField } from '@/components';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { BatchActionBar, FormDialog, type FormField } from '@/components';
+import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
+import { checkBatchLimit, runBatch, showBatchResult } from '@/utils/batch';
 import { useRouter } from 'vue-router';
 import { getDictLabel } from '@/constants/dict';
 import { formatTime } from '@/utils/tools';
@@ -32,6 +33,22 @@ const loadTree = async () => {
   } finally {
     loading.value = false;
   }
+};
+//#endregion
+
+// ! ----- 多选与批量删除 -----
+//#region
+const tableRef = useTemplateRef<TableInstance>('tableRef');
+const selectedRows = ref<MaterialCategory[]>([]);
+const batchDeleting = ref(false);
+
+const handleSelectionChange = (rows: MaterialCategory[]) => {
+  selectedRows.value = rows;
+};
+
+const clearSelection = () => {
+  selectedRows.value = [];
+  tableRef.value?.clearSelection?.();
 };
 //#endregion
 
@@ -153,6 +170,50 @@ const onDelete = async (row: MaterialCategory) => {
 };
 //#endregion
 
+// ! ----- 批量删除 -----
+//#region
+const onBatchDelete = async () => {
+  if (selectedRows.value.length === 0 || batchDeleting.value) return;
+
+  const targets = selectedRows.value.filter((row) => !row.children?.length);
+  const skipped = selectedRows.value
+    .filter((row) => row.children && row.children.length > 0)
+    .map((row) => `${row.name || `#${row.id}`}（存在子分类）`);
+
+  if (targets.length === 0) {
+    ElMessage.warning('所选分类均存在子分类，请先删除或移动子分类');
+    return;
+  }
+  if (!checkBatchLimit('删除', targets.length, '分类')) return;
+
+  try {
+    const extra = skipped.length > 0 ? `，将跳过 ${skipped.length} 个存在子分类的分类` : '';
+    await ElMessageBox.confirm(
+      `确认删除选中的 ${targets.length} 个分类${extra}？此操作不可撤销。`,
+      '批量删除确认',
+      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' },
+    );
+  } catch {
+    return;
+  }
+
+  batchDeleting.value = true;
+  try {
+    const { succeeded, failed } = await runBatch(
+      targets,
+      (row) => materialsApi.deleteCategory(row.id, { slient: true }),
+      (row) => row.name || `#${row.id}`,
+    );
+
+    clearSelection();
+    await loadTree();
+    await showBatchResult('删除', succeeded, [...failed, ...skipped], '分类');
+  } finally {
+    batchDeleting.value = false;
+  }
+};
+//#endregion
+
 onMounted(loadTree);
 </script>
 
@@ -169,7 +230,25 @@ onMounted(loadTree);
         </div>
       </template>
 
+      <BatchActionBar
+        v-if="selectedRows.length > 0"
+        :count="selectedRows.length"
+        :loading="batchDeleting"
+        @clear="clearSelection"
+      >
+        <el-button
+          text
+          type="danger"
+          :icon="Delete"
+          :loading="batchDeleting"
+          @click="onBatchDelete"
+        >
+          批量删除
+        </el-button>
+      </BatchActionBar>
+
       <el-table
+        ref="tableRef"
         v-loading="loading"
         :data="treeData"
         row-key="id"
@@ -177,7 +256,9 @@ onMounted(loadTree);
         default-expand-all
         stripe
         empty-text="暂无分类"
+        @selection-change="handleSelectionChange"
       >
+        <el-table-column type="selection" width="48" fixed="left" />
         <el-table-column prop="name" label="分类名称" min-width="100" />
         <el-table-column label="国际化" width="200">
           <template #default="{ row }: { row: MaterialCategory }">

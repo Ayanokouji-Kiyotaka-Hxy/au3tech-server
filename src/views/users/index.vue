@@ -3,10 +3,11 @@ import { computed, reactive, ref, useTemplateRef } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Delete, Edit, Key, Plus } from '@element-plus/icons-vue';
 import type { FormInstance, FormRules } from 'element-plus';
-import { DictTag, FormDialog, ProTable } from '@/components';
+import { BatchActionBar, DictTag, FormDialog, ProTable } from '@/components';
 import type { FormField } from '@/components/FormDialog/types';
 import type { ProTableColumn, SearchField } from '@/components/ProTable/types';
 import * as usersApi from '@/api/users';
+import { checkBatchLimit, runBatch, showBatchResult } from '@/utils/batch';
 import { useAuthStore } from '@/stores/auth';
 import type {
   AdminUser,
@@ -203,6 +204,52 @@ const onDeleteUser = async (row: AdminUser) => {
   ElMessage.success('删除成功');
   await proTableRef.value?.refresh();
 };
+
+// ! ----- 批量删除 -----
+//#region
+const batchDeleting = ref(false);
+
+const onBatchDeleteUsers = async (selected: AdminUser[]) => {
+  if (selected.length === 0 || batchDeleting.value) return;
+
+  const targets = selected.filter((row) => row.id !== currentUserId.value);
+  const skipped = selected
+    .filter((row) => row.id === currentUserId.value)
+    .map((row) => `${row.name || `#${row.id}`}（不能删除当前登录用户）`);
+
+  if (targets.length === 0) {
+    ElMessage.warning('不能删除当前登录用户');
+    return;
+  }
+  if (!checkBatchLimit('删除', targets.length, '用户')) return;
+
+  try {
+    const extra = skipped.length > 0 ? `，将跳过 ${skipped.length} 个当前用户` : '';
+    await ElMessageBox.confirm(
+      `确认删除选中的 ${targets.length} 个用户${extra}？此操作不可撤销。`,
+      '批量删除确认',
+      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' },
+    );
+  } catch {
+    return;
+  }
+
+  batchDeleting.value = true;
+  try {
+    const { succeeded, failed } = await runBatch(
+      targets,
+      (row) => usersApi.deleteUser(row.id, { slient: true }),
+      (row) => row.name || `#${row.id}`,
+    );
+
+    proTableRef.value?.clearSelection();
+    await proTableRef.value?.refresh();
+    await showBatchResult('删除', succeeded, [...failed, ...skipped], '用户');
+  } finally {
+    batchDeleting.value = false;
+  }
+};
+//#endregion
 </script>
 
 <template>
@@ -212,9 +259,25 @@ const onDeleteUser = async (row: AdminUser) => {
       :columns="columns"
       :request="usersApi.listUsers"
       :search-fields="searchFields"
+      :selectable="true"
     >
       <template #toolbar>
         <el-button type="primary" :icon="Plus" @click="openCreate">新建用户</el-button>
+      </template>
+
+      <!-- 批量操作栏 -->
+      <template #selection-bar="{ count, selected, clear }">
+        <BatchActionBar :count="count" :loading="batchDeleting" @clear="clear">
+          <el-button
+            text
+            type="danger"
+            :icon="Delete"
+            :loading="batchDeleting"
+            @click="onBatchDeleteUsers(selected)"
+          >
+            批量删除
+          </el-button>
+        </BatchActionBar>
       </template>
 
       <template #col-role="{ row }">
