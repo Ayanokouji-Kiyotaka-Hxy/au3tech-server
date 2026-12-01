@@ -16,8 +16,10 @@ interface Props {
   modelValue: boolean;
   title: string;
   fields: ImportTemplateField[];
+  requiredFields?: string[];
   validate?: (rows: MappedImportRow[]) => ImportValidationResult;
   loading?: boolean;
+  submitNotice?: string;
 }
 
 const props = defineProps<Props>();
@@ -58,12 +60,25 @@ watch(visible, (open) => {
   if (!open) reset();
 });
 
+watch(
+  () => props.validate,
+  (validate) => {
+    if (!result.value || !validate) return;
+    validation.value = validate(rows.value);
+    errorPage.value = 1;
+    emit('validated', validation.value);
+  },
+);
+
 const summary = computed(() => {
   if (validation.value) {
     return `校验完成：有效 ${validation.value.valid.length} 行，无效 ${validation.value.invalid.length} 行`;
   }
   return result.value ? `已解析 ${rows.value.length} 行数据，展示前 5 行预览。` : '';
 });
+const missingRequired = computed(() =>
+  missing.value.filter((field) => props.requiredFields?.includes(field)),
+);
 
 const previewRows = computed(() => {
   if (validation.value) {
@@ -165,6 +180,7 @@ const handleChange = async (file: UploadFile) => {
     :close-on-press-escape="!loading"
     :show-close="!loading"
   >
+    <slot name="options" />
     <el-upload
       drag
       accept=".csv"
@@ -188,6 +204,14 @@ const handleChange = async (file: UploadFile) => {
       show-icon
     />
     <el-alert
+      v-else-if="missingRequired.length > 0"
+      class="csv-import__alert"
+      :title="`缺少必需表头：${missingRequired.join('、')}`"
+      type="error"
+      :closable="false"
+      show-icon
+    />
+    <el-alert
       v-else-if="missing.length > 0"
       class="csv-import__alert"
       :title="`未识别到表头：${missing.join('、')}`"
@@ -197,10 +221,11 @@ const handleChange = async (file: UploadFile) => {
     />
 
     <div v-if="result" class="csv-import__summary">{{ summary }}</div>
+    <slot v-if="result" name="preview" />
     <el-alert
-      v-if="validation"
+      v-if="validation && submitNotice"
       class="csv-import__alert"
-      title="全部校验通过后逐条创建，单次最多 200 行，不支持整批回滚；网络超时或中断时，重试前请先核对素材是否已创建。"
+      :title="submitNotice"
       type="warning"
       :closable="false"
       show-icon
@@ -241,7 +266,7 @@ const handleChange = async (file: UploadFile) => {
         v-if="validate"
         type="primary"
         :loading="loading"
-        :disabled="parsing || !validation || validation.valid.length === 0 || validation.invalid.length > 0"
+        :disabled="parsing || missingRequired.length > 0 || !validation || validation.valid.length === 0 || validation.invalid.length > 0"
         @click="submit"
       >
         导入

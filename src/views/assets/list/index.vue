@@ -786,6 +786,7 @@ onMounted(() => {
       :fields="assetImportTemplateFields"
       :validate="validateAssetRows"
       :loading="importing"
+      submit-notice="全部校验通过后逐条创建，单次最多 200 行，不支持整批回滚；网络超时或中断时，重试前请先核对素材是否已创建。"
       @submit="onImportSubmit"
     />
 

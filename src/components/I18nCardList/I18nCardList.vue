@@ -1,9 +1,18 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Delete, Plus } from '@element-plus/icons-vue';
+import { Delete, Download, Plus, Upload } from '@element-plus/icons-vue';
+import { CsvImportDialog } from '@/components/CsvImportDialog';
 import { DictSelect } from '@/components/DictSelect';
-import { getDictLabel } from '@/constants/dict';
+import { getDict, getDictLabel } from '@/constants/dict';
+import { exportCsv, type ExportColumn } from '@/utils/export';
+import type { CsvImportPayload, MappedImportRow } from '@/utils/import';
+import {
+  i18nExportRows,
+  previewI18nImport,
+  type I18nCsvRow,
+  type I18nImportMode,
+} from '@/utils/i18nCsv';
 import type { I18nField, I18nMap } from './types';
 
 interface Props {
@@ -32,6 +41,85 @@ const innerMap = computed<I18nMap>({
 
 const locales = computed(() => Object.keys(innerMap.value));
 const newLocale = ref<string | number | null>(null);
+const importVisible = ref(false);
+const importMode = ref<I18nImportMode>('append');
+const decodeEscapes = ref(false);
+const importRows = ref<MappedImportRow[]>([]);
+const csvFields = [
+  { key: 'key', title: 'key', description: '翻译字段名', example: 'name' },
+  { key: 'locale', title: 'locale', description: '语言代码', example: 'en' },
+  { key: 'value', title: 'value', description: '翻译内容', example: 'Example' },
+];
+const csvColumns: ExportColumn<I18nCsvRow>[] = [
+  { title: 'key', key: 'key' },
+  { title: 'locale', key: 'locale' },
+  { title: 'value', key: 'value' },
+];
+const requiredCsvFields = csvFields.map((field) => field.title);
+const allowedLocales = computed(() => getDict('locale').map((item) => String(item.value)));
+const importPreview = computed(() =>
+  previewI18nImport(
+    importRows.value,
+    props.fields,
+    innerMap.value,
+    importMode.value,
+    allowedLocales.value,
+    decodeEscapes.value,
+  ),
+);
+const validateImport = computed(() => {
+  const mode = importMode.value;
+  const current = innerMap.value;
+  const fields = props.fields;
+  const available = allowedLocales.value;
+  const decode = decodeEscapes.value;
+  return (rows: MappedImportRow[]) =>
+    previewI18nImport(rows, fields, current, mode, available, decode).validation;
+});
+
+watch(importVisible, (open) => {
+  if (!open) {
+    importRows.value = [];
+    importMode.value = 'append';
+    decodeEscapes.value = false;
+  }
+});
+
+function exportTranslations() {
+  const rows = i18nExportRows(innerMap.value, props.fields);
+  if (!rows.length) {
+    ElMessage.warning('暂无翻译可导出');
+    return;
+  }
+  exportCsv('多语言翻译', rows, csvColumns);
+  ElMessage.info('导入本系统导出的文件时，请勾选解码公式防护前缀');
+}
+
+function onImportParsed(payload: CsvImportPayload) {
+  importRows.value = payload.rows;
+}
+
+function importTranslations(rows: MappedImportRow[]) {
+  const preview = previewI18nImport(
+    rows,
+    props.fields,
+    innerMap.value,
+    importMode.value,
+    allowedLocales.value,
+    decodeEscapes.value,
+  );
+  if (preview.validation.invalid.length || !preview.validation.valid.length) {
+    ElMessage.warning('导入数据未通过校验');
+    return;
+  }
+  if (preview.coverage.every((item) => item.action === '跳过')) {
+    ElMessage.warning('追加模式下已有语言均被跳过，没有可导入的翻译');
+    return;
+  }
+  innerMap.value = preview.result;
+  importVisible.value = false;
+  ElMessage.success('翻译已导入编辑区，请点击保存翻译');
+}
 
 // const availableOptions = computed(() => {
 //   const used = new Set(locales.value);
@@ -101,6 +189,8 @@ defineExpose({ validate });
     <div v-if="addable" class="i18n-card-list__header">
       <span class="i18n-card-list__title">多语言翻译（{{ locales.length }}）</span>
       <div class="i18n-card-list__add">
+        <el-button :icon="Download" @click="exportTranslations">导出翻译</el-button>
+        <el-button :icon="Upload" @click="importVisible = true">导入翻译</el-button>
         <DictSelect
           v-model="newLocale"
           type="locale"
@@ -161,6 +251,47 @@ defineExpose({ validate });
           </el-form-item>
         </el-form>
       </div>
+
+      <CsvImportDialog
+        v-model="importVisible"
+        title="导入多语言翻译"
+        :fields="csvFields"
+        :required-fields="requiredCsvFields"
+        :validate="validateImport"
+        submit-notice="导入仅更新当前编辑区，不会立即保存；请确认后点击保存翻译。"
+        @parsed="onImportParsed"
+        @submit="importTranslations"
+      >
+        <template #options>
+          <div class="i18n-card-list__import-options">
+            <div>CSV 表头：key、locale、value。支持的 key：{{ fields.map((field) => field.prop).join('、') }}</div>
+            <el-radio-group v-model="importMode">
+              <el-radio value="append">追加：跳过已有语言</el-radio>
+              <el-radio value="overwrite">覆盖：更新文件指定字段</el-radio>
+            </el-radio-group>
+            <div>
+              <el-checkbox v-model="decodeEscapes">
+                解码本系统导出文件的公式防护前缀（普通 CSV 请勿勾选）
+              </el-checkbox>
+            </div>
+          </div>
+        </template>
+        <template #preview>
+          <div class="i18n-card-list__coverage">
+            <strong>语言覆盖度预览（已填写字段 / 总字段）</strong>
+            <el-table :data="importPreview.coverage" border size="small" max-height="200">
+              <el-table-column prop="locale" label="语言代码" />
+              <el-table-column label="导入前">
+                <template #default="{ row }">{{ row.before }} / {{ row.total }}</template>
+              </el-table-column>
+              <el-table-column label="导入后">
+                <template #default="{ row }">{{ row.after }} / {{ row.total }}</template>
+              </el-table-column>
+              <el-table-column prop="action" label="处理方式" />
+            </el-table>
+          </div>
+        </template>
+      </CsvImportDialog>
     </div>
   </div>
 </template>
@@ -186,6 +317,17 @@ defineExpose({ validate });
 .i18n-card-list__add {
   display: flex;
   gap: @spacing-sm;
+  flex-wrap: wrap;
+}
+
+.i18n-card-list__import-options,
+.i18n-card-list__coverage {
+  margin-bottom: @spacing-md;
+}
+
+.i18n-card-list__coverage strong {
+  display: block;
+  margin-bottom: @spacing-sm;
 }
 
 .i18n-card-list__body {
