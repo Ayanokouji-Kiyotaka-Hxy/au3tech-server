@@ -26,7 +26,11 @@ import FormDialog from '@/components/FormDialog/FormDialog.vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { formatSize, formatTime, localeLabel } from '@/utils/tools';
 import { exportCsv, type ExportColumn, type ExportConfig } from '@/utils/export';
-import type { CsvImportPayload } from '@/utils/import';
+import type {
+  ImportValidationResult,
+  InvalidImportRow,
+  MappedImportRow,
+} from '@/utils/import';
 import { getDictLabel } from '@/constants/dict';
 import { useRouter } from 'vue-router';
 import JsonEditor from '@/components/JsonEditor/JsonEditor.vue';
@@ -118,10 +122,81 @@ const exportFieldOptions = exportColumns.map((column) => ({
 
 const templateDialogVisible = ref(false);
 const importDialogVisible = ref(false);
-const importPayload = ref<CsvImportPayload | null>(null);
 
-const onImportParsed = (payload: CsvImportPayload) => {
-  importPayload.value = payload;
+interface AssetImportRow extends MappedImportRow {
+  payload: DesignAssetPayload;
+}
+
+const HTTP_URL = /^https?:\/\//i;
+
+const validateAssetRows = (rows: MappedImportRow[]): ImportValidationResult<AssetImportRow> => {
+  const valid: AssetImportRow[] = [];
+  const invalid: InvalidImportRow<AssetImportRow>[] = [];
+  const seenNames = new Set<string>();
+
+  rows.forEach((row) => {
+    const issues: InvalidImportRow['issues'] = [];
+    const name = row.values.name?.trim() ?? '';
+    const fileURL = row.values.fileURL?.trim() ?? '';
+    const thumbnail = row.values.thumbnail?.trim() ?? '';
+    const tagsText = row.values.tags?.trim() ?? '';
+    const metadataText = row.values.metadata?.trim() ?? '';
+
+    if (!name) issues.push({ field: '名称', message: '不能为空' });
+    else if (name.length > 100) issues.push({ field: '名称', message: '不超过 100 个字符' });
+    else if (seenNames.has(name)) issues.push({ field: '名称', message: '文件内重复' });
+    else seenNames.add(name);
+
+    // CSV 只能携带文本；本地路径没有文件本体，必须拒绝并提示用户改用上传流程。
+    if (!fileURL) issues.push({ field: '素材文件URL', message: '不能为空' });
+    else if (!HTTP_URL.test(fileURL)) {
+      issues.push({ field: '素材文件URL', message: '必须是 http:// 或 https:// 网络地址' });
+    }
+    if (thumbnail && !HTTP_URL.test(thumbnail)) {
+      issues.push({ field: '缩略图URL', message: '必须是 http:// 或 https:// 网络地址' });
+    }
+
+    const tagIds: number[] = [];
+    tagsText
+      .split(/[,，]/)
+      .map((value) => value.trim())
+      .filter(Boolean)
+      .forEach((tagName) => {
+        const tag = tagList.value.find((item) => item.name === tagName);
+        if (tag) tagIds.push(tag.id);
+        else issues.push({ field: '标签', message: `标签「${tagName}」不存在` });
+      });
+
+    let metadata: Record<string, unknown> | null = null;
+    if (metadataText) {
+      try {
+        const parsed = JSON.parse(metadataText) as unknown;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          issues.push({ field: '扩展信息', message: '必须是 JSON 对象' });
+        } else {
+          metadata = parsed as Record<string, unknown>;
+        }
+      } catch {
+        issues.push({ field: '扩展信息', message: '不是合法 JSON' });
+      }
+    }
+
+    const item: AssetImportRow = {
+      ...row,
+      payload: {
+        name,
+        fileURL,
+        tagIds,
+        thumbnail: thumbnail || null,
+        metadata,
+      },
+    };
+
+    if (issues.length > 0) invalid.push({ row: item, issues });
+    else valid.push(item);
+  });
+
+  return { valid, invalid };
 };
 
 const assetImportTemplateFields: ImportTemplateField[] = [
@@ -638,7 +713,7 @@ onMounted(() => {
       v-model="importDialogVisible"
       title="导入素材"
       :fields="assetImportTemplateFields"
-      @parsed="onImportParsed"
+      :validate="validateAssetRows"
     />
 
     <!-- 导入模板弹窗 -->

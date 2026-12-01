@@ -21,6 +21,21 @@ export interface CsvImportPayload {
   missing: string[];
 }
 
+export interface ImportRowIssue {
+  field: string;
+  message: string;
+}
+
+export interface InvalidImportRow<T = MappedImportRow> {
+  row: T;
+  issues: ImportRowIssue[];
+}
+
+export interface ImportValidationResult<T = MappedImportRow> {
+  valid: T[];
+  invalid: InvalidImportRow<T>[];
+}
+
 const normalizeHeader = (value: string) => value.replace(/^\uFEFF/, '').trim();
 
 export const parseCsvText = (text: string): CsvParseResult => {

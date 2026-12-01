@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import type { UploadRawFile } from 'element-plus';
+import { computed, ref, watch } from 'vue';
+import type { UploadFile } from 'element-plus';
 import type { ImportTemplateField } from '@/components/ImportTemplateDialog';
 import {
   mapCsvRows,
   parseCsvFile,
   type CsvImportPayload,
   type CsvParseResult,
+  type ImportValidationResult,
   type MappedImportRow,
 } from '@/utils/import';
 
@@ -14,6 +15,7 @@ interface Props {
   modelValue: boolean;
   title: string;
   fields: ImportTemplateField[];
+  validate?: (rows: MappedImportRow[]) => ImportValidationResult;
 }
 
 const props = defineProps<Props>();
@@ -21,6 +23,7 @@ const props = defineProps<Props>();
 const emit = defineEmits<{
   'update:modelValue': [value: boolean];
   parsed: [payload: CsvImportPayload];
+  validated: [result: ImportValidationResult];
 }>();
 
 const visible = computed({
@@ -32,21 +35,78 @@ const result = ref<CsvParseResult | null>(null);
 const rows = ref<MappedImportRow[]>([]);
 const missing = ref<string[]>([]);
 const error = ref('');
+const validation = ref<ImportValidationResult | null>(null);
+let parseVersion = 0;
 
-const previewRows = computed(() =>
-  rows.value.slice(0, 5).map((row) => {
+const reset = () => {
+  parseVersion++;
+  result.value = null;
+  rows.value = [];
+  missing.value = [];
+  validation.value = null;
+  error.value = '';
+};
+
+watch(visible, (open) => {
+  if (!open) reset();
+});
+
+const summary = computed(() => {
+  if (validation.value) {
+    return `校验完成：有效 ${validation.value.valid.length} 行，无效 ${validation.value.invalid.length} 行`;
+  }
+  return result.value ? `已解析 ${rows.value.length} 行数据，展示前 5 行预览。` : '';
+});
+
+const previewRows = computed(() => {
+  if (validation.value) {
+    const issueMap = new Map(
+      validation.value.invalid.map((item) => [
+        item.row.rowNumber,
+        item.issues.map((issue) => `${issue.field}：${issue.message}`).join('；'),
+      ]),
+    );
+    const source = [
+      ...validation.value.valid.map((row) => ({ row, status: '有效', issue: '' })),
+      ...validation.value.invalid.map((item) => ({
+        row: item.row,
+        status: '无效',
+        issue: issueMap.get(item.row.rowNumber) ?? '',
+      })),
+    ]
+      .sort((a, b) => a.row.rowNumber - b.row.rowNumber)
+      .slice(0, 5);
+
+    return source.map(({ row, status, issue }) => {
+      const record: Record<string, string> = {
+        行号: String(row.rowNumber),
+        状态: status,
+        问题: issue,
+      };
+      const original = result.value?.rows.find((item) => item.rowNumber === row.rowNumber);
+      result.value?.headers.forEach((header) => {
+        record[header] = original?.values[header] ?? '';
+      });
+      return record;
+    });
+  }
+
+  return (result.value?.rows ?? []).slice(0, 5).map((row) => {
     const record: Record<string, string> = { 行号: String(row.rowNumber) };
     result.value?.headers.forEach((header) => {
       record[header] = row.values[header] ?? '';
     });
     return record;
-  }),
-);
+  });
+});
 
-const handleChange = async (file: UploadRawFile) => {
-  error.value = '';
+const handleChange = async (file: UploadFile) => {
+  reset();
+  const version = parseVersion;
   try {
-    const parsed = await parseCsvFile(file);
+    if (!file.raw) throw new Error('无法读取所选文件');
+    const parsed = await parseCsvFile(file.raw);
+    if (version !== parseVersion) return;
     const mapped = mapCsvRows(parsed, props.fields);
 
     result.value = parsed;
@@ -54,10 +114,15 @@ const handleChange = async (file: UploadRawFile) => {
     missing.value = mapped.missing;
 
     emit('parsed', { result: parsed, rows: mapped.rows, missing: mapped.missing });
+
+    if (props.validate) {
+      const checked = props.validate(mapped.rows);
+      validation.value = checked;
+      emit('validated', checked);
+    }
   } catch (err) {
-    result.value = null;
-    rows.value = [];
-    missing.value = [];
+    if (version !== parseVersion) return;
+    reset();
     error.value = err instanceof Error ? err.message : '文件解析失败';
   }
 };
@@ -95,13 +160,13 @@ const handleChange = async (file: UploadRawFile) => {
       show-icon
     />
 
-    <div v-if="result" class="csv-import__summary">
-      已解析 {{ rows.length }} 行数据，展示前 5 行预览。
-    </div>
+    <div v-if="result" class="csv-import__summary">{{ summary }}</div>
 
     <el-table v-if="result" :data="previewRows" border size="small" class="csv-import__table">
       <el-table-column prop="行号" label="行号" width="70" />
+      <el-table-column v-if="validation" prop="状态" label="状态" width="80" />
       <el-table-column v-for="header in result.headers" :key="header" :prop="header" :label="header" />
+      <el-table-column v-if="validation" prop="问题" label="问题" min-width="200" show-overflow-tooltip />
     </el-table>
 
     <template #footer>
