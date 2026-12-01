@@ -677,6 +677,7 @@ onMounted(() => {
       :selectable="true"
       :cross-page-selection="true"
       :sync-url="true"
+      show-filter-chips
       @loaded="handleLoaded"
     >
       <!-- 工具栏 -->

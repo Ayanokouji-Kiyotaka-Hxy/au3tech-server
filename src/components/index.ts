@@ -3,6 +3,7 @@ export * from './CsvImportDialog';
 export * from './DictSelect';
 export * from './DictTag';
 export * from './ExportDialog';
+export * from './FilterChips';
 export * from './FormDialog';
 export * from './I18nCardList';
 export * from './ListExport';

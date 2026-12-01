@@ -11,6 +11,7 @@ import { Refresh, Search } from '@element-plus/icons-vue';
 import { ElMessage, type TableInstance } from 'element-plus';
 import { dictOptions } from '@/constants/dict';
 import { BatchActionBar } from '@/components/BatchActionBar';
+import { FilterChips, type FilterChipItem } from '@/components/FilterChips';
 import { BATCH_MAX } from '@/utils/batch';
 
 defineOptions({ inheritAttrs: false });
@@ -44,6 +45,8 @@ interface Props {
   emptyText?: string;
   /** 是否把分页与搜索条件同步到 URL */
   syncUrl?: boolean;
+  /** 是否展示已生效筛选条件 chip */
+  showFilterChips?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -59,6 +62,7 @@ const props = withDefaults(defineProps<Props>(), {
   immediate: true,
   emptyText: '暂无数据',
   syncUrl: false,
+  showFilterChips: false,
 });
 
 const emit = defineEmits<{
@@ -93,6 +97,8 @@ const total = ref(0);
 const page = ref(1);
 const size = ref(props.defaultPageSize);
 const searchForm = ref<Record<string, unknown>>({});
+/** 已提交的搜索条件快照，用于展示筛选条件 chip */
+const appliedSearchForm = ref<Record<string, unknown>>({});
 const selectedRows = ref<T[]>([]) as import('vue').Ref<T[]>;
 const selectedMap = shallowRef<Map<string, T>>(new Map());
 const selectedPositions = new Map<string, number>();
@@ -194,6 +200,7 @@ const initSearchForm = (source?: QuerySource) => {
         ? decodeQueryValue(f, source[f.prop])
         : defaultSearchValue(f);
   }
+  appliedSearchForm.value = { ...searchForm.value };
 };
 
 const applyUrlState = (source: QuerySource) => {
@@ -267,6 +274,7 @@ const fetchData = async () => {
 // ! ----- 交互 -----
 //#region
 const handleSearch = () => {
+  appliedSearchForm.value = { ...searchForm.value };
   page.value = 1;
   clearSelection();
   fetchData();
@@ -293,6 +301,69 @@ const handleSizeChange = (s: number) => {
 };
 
 const getRowKey = (row: T) => String((row as Record<string, unknown>)[props.rowKey]);
+
+// ! ----- 筛选条件 chip -----
+//#region
+interface ChipOption {
+  label?: string;
+  value?: string | number;
+  children?: ChipOption[];
+}
+
+const isEmptyFilterValue = (value: unknown) =>
+  value === '' || value === null || value === undefined || (Array.isArray(value) && value.length === 0);
+
+const isDefaultFilterValue = (f: SearchField, value: unknown) => {
+  const def = defaultSearchValue(f);
+  if (Array.isArray(value) || Array.isArray(def))
+    return JSON.stringify(value ?? []) === JSON.stringify(def ?? []);
+  return String(value ?? '') === String(def ?? '');
+};
+
+const findOptionLabel = (options: ChipOption[], value: unknown): string | undefined => {
+  const target = String(value);
+  for (const opt of options) {
+    if (String(opt.value) === target) return opt.label ?? target;
+    if (opt.children) {
+      const hit = findOptionLabel(opt.children, value);
+      if (hit) return hit;
+    }
+  }
+  return undefined;
+};
+
+const formatFilterValue = (f: SearchField, value: unknown): string => {
+  if (f.type === 'daterange' && Array.isArray(value)) return value.join(' ~ ');
+  const options = resolveSelectOptions(f) as ChipOption[];
+  if (Array.isArray(value))
+    return value.map((v) => findOptionLabel(options, v) ?? String(v)).join(' / ');
+  return findOptionLabel(options, value) ?? String(value);
+};
+
+const filterChips = computed<FilterChipItem[]>(() => {
+  const items: FilterChipItem[] = [];
+  for (const f of props.searchFields) {
+    const value = appliedSearchForm.value[f.prop];
+    if (isEmptyFilterValue(value) || isDefaultFilterValue(f, value)) continue;
+    items.push({ prop: f.prop, label: f.label, text: formatFilterValue(f, value) });
+  }
+  return items;
+});
+
+const removeFilter = (prop: string) => {
+  const field = props.searchFields.find((f) => f.prop === prop);
+  if (!field) return;
+  const value = defaultSearchValue(field);
+  searchForm.value[prop] = value;
+  appliedSearchForm.value[prop] = value;
+  handleSearch();
+};
+
+const clearFilters = () => {
+  initSearchForm();
+  handleSearch();
+};
+//#endregion
 
 const syncSelection = () => {
   selectedRows.value = Array.from(selectedMap.value.values());
@@ -545,6 +616,14 @@ onMounted(() => {
         <el-button :icon="Refresh" @click="handleReset">重置</el-button>
       </el-form-item>
     </el-form>
+
+    <!-- 已生效筛选条件 -->
+    <FilterChips
+      v-if="showFilterChips"
+      :items="filterChips"
+      @remove="removeFilter"
+      @clear="clearFilters"
+    />
 
     <!-- 工具栏 -->
     <div v-if="showToolbar" class="pro-table__toolbar">
