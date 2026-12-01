@@ -2,6 +2,7 @@ export * from './BatchActionBar';
 export * from './CsvImportDialog';
 export * from './DictSelect';
 export * from './DictTag';
+export * from './EmptyState';
 export * from './ExportDialog';
 export * from './FilterChips';
 export * from './FormDialog';

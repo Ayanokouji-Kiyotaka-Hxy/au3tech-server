@@ -11,6 +11,7 @@ import { Refresh, Search } from '@element-plus/icons-vue';
 import { ElMessage, type TableInstance } from 'element-plus';
 import { dictOptions } from '@/constants/dict';
 import { BatchActionBar } from '@/components/BatchActionBar';
+import { EmptyState, type EmptyStateType } from '@/components/EmptyState';
 import { FilterChips, type FilterChipItem } from '@/components/FilterChips';
 import { BATCH_MAX } from '@/utils/batch';
 
@@ -49,6 +50,8 @@ interface Props {
   showFilterChips?: boolean;
   /** 分页大小记忆的存储键，默认按当前路由区分 */
   pageSizeStorageKey?: string;
+  /** 手动指定空态类型（如无权限），默认自动判断 */
+  emptyType?: EmptyStateType;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -66,6 +69,7 @@ const props = withDefaults(defineProps<Props>(), {
   syncUrl: false,
   showFilterChips: false,
   pageSizeStorageKey: undefined,
+  emptyType: undefined,
 });
 
 const emit = defineEmits<{
@@ -88,13 +92,15 @@ defineSlots<{
     selectAllLoading: boolean;
     clear: () => void;
   }) => unknown;
-  empty?: () => unknown;
+  empty?: (props: { type: EmptyStateType }) => unknown;
+  'empty-actions'?: (props: { type: EmptyStateType }) => unknown;
 }>();
 
 // ! ----- 状态 -----
 //#region
 const tableRef = useTemplateRef<TableInstance>('tableRef');
 const loading = ref(false);
+const loadFailed = ref(false);
 const rows = ref<T[]>([]) as import('vue').Ref<T[]>;
 const total = ref(0);
 const page = ref(1);
@@ -241,6 +247,7 @@ const fetchData = async () => {
   syncUrlState();
   const seq = ++requestSeq;
   loading.value = true;
+  loadFailed.value = false;
   try {
     const params = buildRequestParams(page.value, size.value);
     const res = await props.request(params);
@@ -269,6 +276,7 @@ const fetchData = async () => {
     if (seq !== requestSeq) return;
     rows.value = [];
     total.value = 0;
+    loadFailed.value = true;
   } finally {
     if (seq === requestSeq) loading.value = false;
   }
@@ -392,6 +400,18 @@ const filterChips = computed<FilterChipItem[]>(() => {
   }
   return items;
 });
+
+/** 空态类型：加载失败 > 有筛选条件无结果 > 无数据 */
+const resolvedEmptyType = computed<EmptyStateType>(() => {
+  if (props.emptyType) return props.emptyType;
+  if (loadFailed.value) return 'error';
+  if (filterChips.value.length > 0) return 'no-result';
+  return 'empty';
+});
+
+const emptyTitle = computed(() =>
+  resolvedEmptyType.value === 'empty' ? props.emptyText : undefined,
+);
 
 const removeFilter = (prop: string) => {
   const field = props.searchFields.find((f) => f.prop === prop);
@@ -743,8 +763,18 @@ onMounted(() => {
       </el-table-column>
 
       <template #empty>
-        <slot name="empty">
-          <el-empty :description="emptyText" :image-size="80"></el-empty>
+        <slot name="empty" :type="resolvedEmptyType">
+          <EmptyState :type="resolvedEmptyType" :title="emptyTitle">
+            <template #actions>
+              <slot name="empty-actions" :type="resolvedEmptyType" />
+              <el-button v-if="resolvedEmptyType === 'no-result'" @click="handleReset">
+                重置筛选
+              </el-button>
+              <el-button v-else-if="resolvedEmptyType === 'error'" type="primary" @click="fetchData">
+                重试
+              </el-button>
+            </template>
+          </EmptyState>
         </slot>
       </template>
     </el-table>
