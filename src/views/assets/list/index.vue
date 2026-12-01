@@ -27,10 +27,13 @@ import FormDialog from '@/components/FormDialog/FormDialog.vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { formatSize, formatTime, localeLabel } from '@/utils/tools';
 import { exportCsv, type ExportColumn, type ExportConfig } from '@/utils/export';
-import type {
-  ImportValidationResult,
-  InvalidImportRow,
-  MappedImportRow,
+import {
+  exportImportErrors,
+  type CsvParseResult,
+  type ImportRowError,
+  type ImportValidationResult,
+  type InvalidImportRow,
+  type MappedImportRow,
 } from '@/utils/import';
 import { getDictLabel } from '@/constants/dict';
 import { useRouter } from 'vue-router';
@@ -124,6 +127,7 @@ const exportFieldOptions = exportColumns.map((column) => ({
 const templateDialogVisible = ref(false);
 const importDialogVisible = ref(false);
 const importing = ref(false);
+const importFailures = ref<{ source: CsvParseResult; errors: ImportRowError[] } | null>(null);
 
 interface AssetImportRow extends MappedImportRow {
   payload: DesignAssetPayload;
@@ -201,7 +205,7 @@ const validateAssetRows = (rows: MappedImportRow[]): ImportValidationResult<Asse
   return { valid, invalid };
 };
 
-const executeAssetImport = async (items: AssetImportRow[]) => {
+const executeAssetImport = async (items: AssetImportRow[], source: CsvParseResult) => {
   const result = await runBatchSequential(
     items,
     async (row) => {
@@ -209,6 +213,18 @@ const executeAssetImport = async (items: AssetImportRow[]) => {
     },
     (row) => `第 ${row.rowNumber} 行（${row.payload.name}）`,
   );
+  importFailures.value = result.failed.length
+    ? {
+        source,
+        errors: result.failed.map((failure) => {
+          if (!failure.item) throw new Error('导入失败项缺少原始行');
+          return {
+            rowNumber: failure.item.rowNumber,
+            issues: [{ field: '提交', message: failure.reason }],
+          };
+        }),
+      }
+    : null;
   importDialogVisible.value = false;
   if (result.succeeded.length > 0) await proTableRef.value?.refresh();
   await showBatchResult(
@@ -219,12 +235,13 @@ const executeAssetImport = async (items: AssetImportRow[]) => {
       ? () =>
           executeAssetImport(
             result.failed.flatMap((failure) => (failure.item ? [failure.item] : [])),
+            source,
           )
       : undefined,
   );
 };
 
-const onImportSubmit = async (rows: MappedImportRow[]) => {
+const onImportSubmit = async (rows: MappedImportRow[], source: CsvParseResult) => {
   if (importing.value) return;
   const checked = validateAssetRows(rows);
   if (checked.invalid.length > 0 || checked.valid.length === 0) {
@@ -234,14 +251,20 @@ const onImportSubmit = async (rows: MappedImportRow[]) => {
   if (!checkBatchLimit('导入', checked.valid.length, '条素材')) return;
 
   importing.value = true;
+  importFailures.value = null;
   try {
-    await executeAssetImport(checked.valid);
+    await executeAssetImport(checked.valid, source);
   } catch (error) {
     console.error('素材导入发生异常', error);
     ElMessage.error('导入发生异常，部分素材可能已创建，请核对后再重试');
   } finally {
     importing.value = false;
   }
+};
+
+const downloadImportFailures = () => {
+  if (!importFailures.value) return;
+  exportImportErrors('导入提交错误清单', importFailures.value.source, importFailures.value.errors);
 };
 
 const assetImportTemplateFields: ImportTemplateField[] = [
@@ -663,6 +686,9 @@ onMounted(() => {
 
       <template #toolbar-extra>
         <el-button text :loading="importing" @click="importDialogVisible = true">导入</el-button>
+        <el-button v-if="importFailures" text :icon="Download" @click="downloadImportFailures">
+          下载导入失败清单
+        </el-button>
         <el-button text @click="templateDialogVisible = true">导入模板</el-button>
         <el-button text :icon="Download" :loading="exporting" @click="exportDialogVisible = true">
           导出

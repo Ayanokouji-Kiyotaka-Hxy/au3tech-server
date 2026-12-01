@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import type { UploadFile } from 'element-plus';
 import type { ImportTemplateField } from '@/components/ImportTemplateDialog';
 import {
+  exportImportErrors,
   mapCsvRows,
   parseCsvFile,
   type CsvImportPayload,
@@ -25,7 +26,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean];
   parsed: [payload: CsvImportPayload];
   validated: [result: ImportValidationResult];
-  submit: [rows: MappedImportRow[]];
+  submit: [rows: MappedImportRow[], source: CsvParseResult];
 }>();
 
 const visible = computed({
@@ -39,6 +40,7 @@ const missing = ref<string[]>([]);
 const error = ref('');
 const validation = ref<ImportValidationResult | null>(null);
 const parsing = ref(false);
+const errorPage = ref(1);
 let parseVersion = 0;
 
 const reset = () => {
@@ -49,6 +51,7 @@ const reset = () => {
   validation.value = null;
   error.value = '';
   parsing.value = false;
+  errorPage.value = 1;
 };
 
 watch(visible, (open) => {
@@ -103,6 +106,24 @@ const previewRows = computed(() => {
     return record;
   });
 });
+
+const errorRows = computed(() =>
+  (validation.value?.invalid ?? []).map(({ row, issues }) => ({
+    rowNumber: row.rowNumber,
+    issues,
+    fields: issues.map((issue) => issue.field).join('；'),
+    reasons: issues.map((issue) => `${issue.field}：${issue.message}`).join('；'),
+  })),
+);
+
+const downloadErrors = () => {
+  if (!result.value || errorRows.value.length === 0) return;
+  exportImportErrors('导入校验错误清单', result.value, errorRows.value);
+};
+
+const submit = () => {
+  if (result.value) emit('submit', rows.value, result.value);
+};
 
 const handleChange = async (file: UploadFile) => {
   reset();
@@ -192,6 +213,28 @@ const handleChange = async (file: UploadFile) => {
       <el-table-column v-if="validation" prop="问题" label="问题" min-width="200" show-overflow-tooltip />
     </el-table>
 
+    <div v-if="errorRows.length" class="csv-import__errors">
+      <div class="csv-import__errors-header">
+        <strong>错误行定位（{{ errorRows.length }} 行）</strong>
+        <el-button text type="primary" :disabled="loading" @click="downloadErrors">
+          下载错误清单
+        </el-button>
+      </div>
+      <el-table :data="errorRows.slice((errorPage - 1) * 10, errorPage * 10)" border size="small">
+        <el-table-column prop="rowNumber" label="原行号" width="80" />
+        <el-table-column prop="fields" label="错误字段" min-width="120" />
+        <el-table-column prop="reasons" label="错误原因" min-width="250" />
+      </el-table>
+      <el-pagination
+        v-if="errorRows.length > 10"
+        v-model:current-page="errorPage"
+        :page-size="10"
+        :total="errorRows.length"
+        layout="prev, pager, next"
+        class="csv-import__pagination"
+      />
+    </div>
+
     <template #footer>
       <el-button :disabled="loading" @click="visible = false">关闭</el-button>
       <el-button
@@ -199,7 +242,7 @@ const handleChange = async (file: UploadFile) => {
         type="primary"
         :loading="loading"
         :disabled="parsing || !validation || validation.valid.length === 0 || validation.invalid.length > 0"
-        @click="emit('submit', rows)"
+        @click="submit"
       >
         导入
       </el-button>
@@ -240,6 +283,20 @@ const handleChange = async (file: UploadFile) => {
   &__table {
     max-height: 320px;
     overflow: auto;
+  }
+
+  &__errors {
+    margin-top: @spacing-md;
+  }
+
+  &__errors-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__pagination {
+    margin-top: @spacing-sm;
   }
 }
 </style>
