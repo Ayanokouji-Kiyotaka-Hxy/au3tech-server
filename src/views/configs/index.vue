@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, useTemplateRef } from 'vue';
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
 import { Delete, Download, Edit, Plus, Refresh } from '@element-plus/icons-vue';
 import { BatchActionBar, FormDialog, JsonEditor, ListExport } from '@/components';
@@ -14,10 +14,17 @@ import {
 import type { MachineConfig, MachineConfigPayload } from '@/types';
 import { formatTime } from '@/utils/tools';
 import type { ExportColumn } from '@/utils/export';
+import { useUrlQueryState } from '@/composables/useUrlQueryState';
 
 // ! ----- 列表 -----
 const loading = ref(false);
 const rows = ref<MachineConfig[]>([]);
+const { state: urlState } = useUrlQueryState(['keyword']);
+
+watch(
+  () => urlState.keyword,
+  () => clearSelection(),
+);
 const listExportRef = useTemplateRef('listExportRef');
 const exportColumns: ExportColumn<MachineConfig>[] = [
   { key: 'machineId', title: '机器 ID' },
@@ -37,6 +44,14 @@ const loadConfigs = async () => {
   }
 };
 
+const visibleRows = computed(() => {
+  const keyword = urlState.keyword.trim().toLowerCase();
+  if (!keyword) return rows.value;
+  return rows.value.filter((row) =>
+    [row.machineId, row.machineName].some((value) => (value ?? '').toLowerCase().includes(keyword)),
+  );
+});
+
 // ! ----- 多选与批量删除 -----
 //#region
 const tableRef = useTemplateRef<TableInstance>('tableRef');
@@ -50,13 +65,13 @@ const handleSelectionChange = (rows: MachineConfig[]) => {
 
 const getCurrentForExport = () => {
   if (loading.value) throw new Error('列表正在加载，请稍后导出');
-  return rows.value;
+  return visibleRows.value;
 };
 
 const getSelectedForExport = () => {
   if (loading.value) throw new Error('列表正在加载，请稍后导出');
   const keys = new Set(selectedRows.value.map((row) => row.machineId));
-  return rows.value.filter((row) => keys.has(row.machineId));
+  return visibleRows.value.filter((row) => keys.has(row.machineId));
 };
 
 const clearSelection = () => {
@@ -189,8 +204,14 @@ onMounted(loadConfigs);
     <el-card>
       <template #header>
         <div class="header">
-          <span>机器配置管理（{{ rows.length }} 台）</span>
+          <span>机器配置管理（{{ visibleRows.length }} / {{ rows.length }} 台）</span>
           <div class="header-actions">
+            <el-input
+              v-model="urlState.keyword"
+              placeholder="搜索机型 ID / 名称"
+              clearable
+              style="width: 200px"
+            />
             <ListExport
               ref="listExportRef"
               entity="机器配置"
@@ -230,10 +251,10 @@ onMounted(loadConfigs);
       <el-table
         ref="tableRef"
         v-loading="loading"
-        :data="rows"
+        :data="visibleRows"
         row-key="machineId"
         stripe
-        empty-text="暂无机器配置，点击「新增配置」开始"
+        :empty-text="urlState.keyword ? '未找到匹配的机器配置' : '暂无机器配置，点击「新增配置」开始'"
         @selection-change="handleSelectionChange"
       >
         <el-table-column type="selection" width="48" fixed="left" />

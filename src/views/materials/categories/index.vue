@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MaterialCategory, MaterialCategoryPayload } from '@/types';
 import { Delete, Edit, FolderAdd, Plus, Refresh, Setting } from '@element-plus/icons-vue';
-import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue';
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import * as materialsApi from '@/api/materials';
 import { BatchActionBar, FormDialog, type FormField } from '@/components';
 import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
@@ -15,8 +15,15 @@ import { useRouter } from 'vue-router';
 import { getDictLabel } from '@/constants/dict';
 import { formatTime } from '@/utils/tools';
 import { useAuthStore } from '@/stores';
+import { useUrlQueryState } from '@/composables/useUrlQueryState';
 
 const router = useRouter();
+const { state: urlState } = useUrlQueryState(['keyword', 'expanded']);
+
+watch(
+  () => urlState.keyword,
+  () => clearSelection(),
+);
 
 const authStore = useAuthStore();
 
@@ -189,6 +196,47 @@ const flattenCategoryTree = (nodes: MaterialCategory[], depth = 0): CategoryTree
     ...flattenCategoryTree(node.children ?? [], depth + 1),
   ]);
 
+const categoryTreeNodes = computed(() => flattenCategoryTree(treeData.value));
+const allCategoryIds = computed(() => categoryTreeNodes.value.map((n) => String(n.row.id)));
+const expandableCategoryIds = computed(() =>
+  categoryTreeNodes.value
+    .filter((n) => (n.row.children?.length ?? 0) > 0)
+    .map((n) => String(n.row.id)),
+);
+
+const visibleTreeData = computed(() => {
+  const keyword = urlState.keyword.trim().toLowerCase();
+  if (!keyword) return treeData.value;
+
+  const filterNodes = (nodes: MaterialCategory[]): MaterialCategory[] =>
+    nodes.flatMap((node) => {
+      const children = filterNodes(node.children ?? []);
+      if ((node.name ?? '').toLowerCase().includes(keyword) || children.length > 0)
+        return [{ ...node, children: node.children ? children : undefined }];
+      return [];
+    });
+  return filterNodes(treeData.value);
+});
+
+const expandedRowKeys = computed(() => {
+  const expandableIds = expandableCategoryIds.value;
+  const raw = urlState.expanded;
+  const selected = raw === 'all' ? expandableIds : raw ? raw.split(',').filter(Boolean) : [];
+  const available = new Set(allCategoryIds.value);
+  return selected.filter((id) => available.has(id));
+});
+
+const handleExpandChange = (row: MaterialCategory, expanded: boolean) => {
+  const current = new Set(expandedRowKeys.value);
+  const id = String(row.id);
+  if (expanded) current.add(id);
+  else current.delete(id);
+  const ids = expandableCategoryIds.value;
+  urlState.expanded = ids.every((item) => current.has(item))
+    ? 'all'
+    : ids.filter((item) => current.has(item)).join(',');
+};
+
 const buildDeleteOrder = (selected: MaterialCategory[]) => {
   const selectedIds = new Set(selected.map((row) => row.id));
   const unique = new Map<number, { row: MaterialCategory; depth: number }>();
@@ -268,6 +316,12 @@ onMounted(loadTree);
         <div class="header">
           <span>材料分类管理</span>
           <div class="header-actions">
+            <el-input
+              v-model="urlState.keyword"
+              placeholder="搜索分类名称"
+              clearable
+              style="width: 200px"
+            />
             <el-button :icon="Refresh" :loading="loading" @click="loadTree">刷新</el-button>
             <el-button type="primary" :icon="Plus" @click="openCreateRoot">新增根分类</el-button>
           </div>
@@ -294,13 +348,14 @@ onMounted(loadTree);
       <el-table
         ref="tableRef"
         v-loading="loading"
-        :data="treeData"
+        :data="visibleTreeData"
         row-key="id"
         :tree-props="{ children: 'children' }"
-        default-expand-all
+        :expand-row-keys="expandedRowKeys"
         stripe
-        empty-text="暂无分类"
+        :empty-text="urlState.keyword ? '未找到匹配的分类' : '暂无分类'"
         @selection-change="handleSelectionChange"
+        @expand-change="handleExpandChange"
       >
         <el-table-column type="selection" width="48" fixed="left" />
         <el-table-column prop="name" label="分类名称" min-width="100" />
