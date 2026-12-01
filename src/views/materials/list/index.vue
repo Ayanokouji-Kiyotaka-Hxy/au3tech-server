@@ -1,11 +1,6 @@
 <script setup lang="ts">
 import { materialsApi } from '@/api';
-import {
-  checkBatchLimit,
-  runBatch,
-  showBatchResult,
-  type BatchFailure,
-} from '@/utils/batch';
+import { checkBatchLimit, runBatch, showBatchResult, type BatchFailure } from '@/utils/batch';
 import {
   BatchActionBar,
   FormDialog,
@@ -28,7 +23,16 @@ import type {
 } from '@/types';
 import { formatTime } from '@/utils/tools';
 import type { ExportColumn } from '@/utils/export';
-import { Delete, Download, Edit, Link, Plus, Setting } from '@element-plus/icons-vue';
+import {
+  CopyDocument,
+  Delete,
+  Download,
+  Edit,
+  Link,
+  MoreFilled,
+  Plus,
+  Setting,
+} from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
@@ -144,16 +148,36 @@ const columns: ProTableColumn<Material>[] = [
     width: 160,
     formatter: (r) => formatTime(r.updatedAt),
   },
-  { label: '操作', width: 400, fixed: 'right', align: 'center', slot: 'actions' },
+  { label: '操作', width: 300, fixed: 'right', align: 'center', slot: 'actions' },
 ];
 
 const exportColumns: ExportColumn<Material>[] = [
   { key: 'name', title: '材料名称' },
   { key: 'brand', title: '品牌' },
-  { key: 'thicknessMm', title: '厚度', value: (row) => row.thicknessMm != null ? `${row.thicknessMm} mm` : '—' },
-  { key: 'categoryId', title: '分类', value: (row) => categoryMap.value.get(row.categoryId) ?? `#${row.categoryId}` },
-  { key: 'featureIds', title: '特性', value: (row) => row.featureIds?.map((id) => featureMap.value.get(id) ?? String(id)).join(' / ') ?? '' },
-  { key: 'locale', title: '国际化', value: (row) => row.locale?.length ? row.locale.map((loc) => getDictLabel('locale', loc, loc)).join(' / ') : '仅主名称' },
+  {
+    key: 'thicknessMm',
+    title: '厚度',
+    value: (row) => (row.thicknessMm != null ? `${row.thicknessMm} mm` : '—'),
+  },
+  {
+    key: 'categoryId',
+    title: '分类',
+    value: (row) => categoryMap.value.get(row.categoryId) ?? `#${row.categoryId}`,
+  },
+  {
+    key: 'featureIds',
+    title: '特性',
+    value: (row) =>
+      row.featureIds?.map((id) => featureMap.value.get(id) ?? String(id)).join(' / ') ?? '',
+  },
+  {
+    key: 'locale',
+    title: '国际化',
+    value: (row) =>
+      row.locale?.length
+        ? row.locale.map((loc) => getDictLabel('locale', loc, loc)).join(' / ')
+        : '仅主名称',
+  },
   { key: 'schemeCount', title: '方案', value: (row) => `${row.schemeCount} 个` },
   { key: 'createdAt', title: '创建时间', value: (row) => formatTime(row.createdAt) },
   { key: 'updatedAt', title: '更新时间', value: (row) => formatTime(row.updatedAt) },
@@ -255,6 +279,25 @@ const openCreate = () => {
 
 const openEdit = (row: Material) => {
   dialogRef.value?.open('edit', row);
+};
+
+/** 复制新增：保留可复用字段，去掉 id / 时间等唯一字段 */
+const openCopyMaterial = (row: Material) => {
+  dialogRef.value?.open('create', {
+    categoryId: row.categoryId,
+    name: `${row.name}-副本`,
+    brand: row.brand,
+    thicknessMm: row.thicknessMm,
+    characteristics: row.characteristics,
+    featureIds: [...(row.featureIds ?? [])],
+  });
+};
+
+const onRowAction = (command: string, row: Material) => {
+  if (command === 'copy') {
+    openCopyMaterial(row);
+  } else if (command === 'i18n') goI18n(row);
+  else if (command === 'delete') void onDelete(row);
 };
 
 const goDetail = (row: Material) => {
@@ -388,7 +431,13 @@ onMounted(() => {
       <!-- 批量操作栏 -->
       <template #selection-bar="{ count, selected, clear, selectAllLoading }">
         <BatchActionBar :count="count" :loading="batchDeleting" @clear="clear">
-          <el-button text type="primary" :icon="Download" :disabled="batchDeleting || selectAllLoading" @click="listExportRef?.openSelected()">
+          <el-button
+            text
+            type="primary"
+            :icon="Download"
+            :disabled="batchDeleting || selectAllLoading"
+            @click="listExportRef?.openSelected()"
+          >
             导出选中
           </el-button>
           <el-button
@@ -432,17 +481,17 @@ onMounted(() => {
       <!-- 操作列 -->
       <template #col-actions="{ row }">
         <el-button text type="primary" :icon="Link" @click="goDetail(row)">详情</el-button>
-        <el-button text type="primary" :icon="Edit" @click="openEdit(row)">编辑</el-button>
-        <el-button text type="warning" :icon="Setting" @click="goI18n(row)">国际化</el-button>
-        <el-button
-          text
-          type="danger"
-          :icon="Delete"
-          :loading="proTableRef?.isRowLoading(row.id)"
-          @click="onDelete(row)"
-        >
-          删除
-        </el-button>
+        <el-button text type="warning" :icon="Edit" @click="openEdit(row)">编辑</el-button>
+        <el-dropdown trigger="click" @command="onRowAction($event, row)">
+          <el-button text type="info" :icon="MoreFilled">更多</el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="copy" :icon="CopyDocument">复制</el-dropdown-item>
+              <el-dropdown-item command="i18n" :icon="Setting">国际化</el-dropdown-item>
+              <el-dropdown-item command="delete" divided :icon="Delete">删除</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </template>
     </pro-table>
 

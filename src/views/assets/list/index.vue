@@ -22,7 +22,16 @@ import {
   type BatchFailure,
 } from '@/utils/batch';
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
-import { Delete, Download, Edit, Plus, PriceTag, Setting } from '@element-plus/icons-vue';
+import {
+  CopyDocument,
+  Delete,
+  Download,
+  Edit,
+  MoreFilled,
+  Plus,
+  PriceTag,
+  Setting,
+} from '@element-plus/icons-vue';
 import FormDialog from '@/components/FormDialog/FormDialog.vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { formatSize, formatTime, localeLabel } from '@/utils/tools';
@@ -419,6 +428,21 @@ const openEditAsset = (row: DesignAsset) => {
   assetDialogRef.value?.open('edit', row);
 };
 
+/** 复制新增：保留可复用字段，去掉 id / 时间等唯一字段 */
+const openCopyAsset = (row: DesignAsset) => {
+  assetDialogRef.value?.open('create', {
+    name: `${row.name}-副本`,
+    fileURL: row.fileURL,
+    thumbnail: row.thumbnail,
+    tagIds: [...(row.tagIds ?? [])],
+  });
+};
+
+const onRowAction = (command: string, row: DesignAsset) => {
+  if (command === 'i18n') goI18n(row);
+  else if (command === 'delete') void onDeleteAsset(row);
+};
+
 const onDeleteAsset = async (row: DesignAsset) => {
   try {
     await ElMessageBox.confirm(`确认删除素材 [${row.name}] ?`, '删除确认', {
@@ -789,16 +813,18 @@ onMounted(() => {
       <!-- 操作列 -->
       <template #col-actions="{ row }">
         <el-button text type="primary" :icon="Edit" @click="openEditAsset(row)">编辑</el-button>
-        <el-button text type="warning" :icon="Setting" @click="goI18n(row)">国际化</el-button>
-        <el-button
-          text
-          type="danger"
-          :icon="Delete"
-          :loading="proTableRef?.isRowLoading(row.id)"
-          @click="onDeleteAsset(row)"
-        >
-          删除
+        <el-button text type="warning" :icon="CopyDocument" @click="openCopyAsset(row)">
+          复制
         </el-button>
+        <el-dropdown trigger="click" @command="onRowAction($event, row)">
+          <el-button text type="info" :icon="MoreFilled">更多</el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="i18n" :icon="Setting">国际化</el-dropdown-item>
+              <el-dropdown-item command="delete" divided :icon="Delete">删除</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </template>
     </ProTable>
 

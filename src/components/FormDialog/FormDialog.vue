@@ -134,9 +134,9 @@ const resolveSelectOptions = (field: FormField) => {
 
 // ! ----- 打开/关闭 -----
 //#region
-const open = (m: FormDialogMode, data?: T) => {
+const open = (m: FormDialogMode, data?: T | Partial<T>) => {
   mode.value = m;
-  original.value = m === 'edit' ? clone(data) : undefined;
+  original.value = m === 'edit' ? clone(data as T) : undefined;
 
   const initial: Record<string, unknown> = {};
   for (const f of props.fields) {
