@@ -1,11 +1,6 @@
 <script setup lang="ts">
 import { materialsApi } from '@/api';
-import {
-  checkBatchLimit,
-  runBatch,
-  showBatchResult,
-  type BatchFailure,
-} from '@/utils/batch';
+import { checkBatchLimit, runBatch, showBatchResult, type BatchFailure } from '@/utils/batch';
 import {
   BatchActionBar,
   ListExport,
@@ -54,7 +49,11 @@ const exportColumns: ExportColumn<MaterialFeature>[] = [
   { key: 'iconUrl', title: '图标' },
   { key: 'content', title: '内容' },
   { key: 'description', title: '描述', value: (row) => row.description || '-' },
-  { key: 'locale', title: '国际化', value: (row) => row.locale?.length ? row.locale.map(localeLabel).join(' / ') : '仅主名称' },
+  {
+    key: 'locale',
+    title: '国际化',
+    value: (row) => (row.locale?.length ? row.locale.map(localeLabel).join(' / ') : '仅主名称'),
+  },
   { key: 'detailUrl', title: '详情链接' },
   { key: 'createdAt', title: '创建时间', value: (row) => formatTime(row.createdAt) },
   { key: 'updatedAt', title: '更新时间', value: (row) => formatTime(row.updatedAt) },
@@ -240,7 +239,13 @@ const onBatchDelete = async (selected: MaterialFeature[]) => {
       <!-- 批量操作栏 -->
       <template #selection-bar="{ count, selected, clear, selectAllLoading }">
         <BatchActionBar :count="count" :loading="batchDeleting" @clear="clear">
-          <el-button text type="primary" :icon="Download" :disabled="batchDeleting || selectAllLoading" @click="listExportRef?.openSelected()">
+          <el-button
+            text
+            type="primary"
+            :icon="Download"
+            :disabled="batchDeleting || selectAllLoading"
+            @click="listExportRef?.openSelected()"
+          >
             导出选中
           </el-button>
           <el-button
@@ -288,7 +293,7 @@ const onBatchDelete = async (selected: MaterialFeature[]) => {
       </template>
 
       <!-- 详情链接列 -->
-      <template #col-detail="{ row }">
+      <template #col-detailUrl="{ row }">
         <el-link
           v-if="row.detailUrl"
           :href="row.detailUrl"
