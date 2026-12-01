@@ -3,7 +3,8 @@
   lang="ts"
   generic="T extends Record<string, any> = any, Q extends Record<string, any> = Record<string, any>"
 >
-import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef } from 'vue';
+import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import type { ProTableColumn, ProTableRequest, SearchField } from './types';
 import type { PageResult } from '@/types';
 import { Refresh, Search } from '@element-plus/icons-vue';
@@ -41,6 +42,8 @@ interface Props {
   immediate?: boolean;
   /** 空态文案 */
   emptyText?: string;
+  /** 是否把分页与搜索条件同步到 URL */
+  syncUrl?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -55,6 +58,7 @@ const props = withDefaults(defineProps<Props>(), {
   crossPageSelection: false,
   immediate: true,
   emptyText: '暂无数据',
+  syncUrl: false,
 });
 
 const emit = defineEmits<{
@@ -96,12 +100,109 @@ const selectAllLoading = ref(false);
 let syncingSelection = 0;
 //#endregion
 
+// ! ----- URL 查询同步 -----
+//#region
+type QuerySource = Record<string, unknown>;
+const route = useRoute();
+const router = useRouter();
+
+const defaultSearchValue = (f: SearchField): unknown =>
+  f.defaultValue ?? (f.type === 'daterange' ? null : '');
+
+const decodeQueryValue = (f: SearchField, raw: unknown): unknown => {
+  if (raw === undefined || raw === null || raw === '') return defaultSearchValue(f);
+  if (f.type === 'number' || f.type === 'cascader') {
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : defaultSearchValue(f);
+  }
+  const parts = (Array.isArray(raw) ? raw : String(raw).split(','))
+    .map((v) => String(v).trim())
+    .filter(Boolean);
+  if (f.type === 'daterange') return parts.length === 2 ? parts : defaultSearchValue(f);
+  if (f.multiple) return parts.map((v) => (/^-?\d+$/.test(v) ? Number(v) : v));
+  return Array.isArray(raw) ? String(raw[0] ?? '') : String(raw);
+};
+
+const encodeQueryValue = (f: SearchField, value: unknown): string | undefined => {
+  if (value === '' || value === null || value === undefined) return undefined;
+  if (Array.isArray(value)) {
+    if (value.length === 0) return undefined;
+    return value.map((v) => String(v)).join(',');
+  }
+  if (JSON.stringify(value) === JSON.stringify(defaultSearchValue(f))) return undefined;
+  return String(value);
+};
+
+const buildUrlQuery = (): Record<string, string | undefined> => {
+  const next: Record<string, string | undefined> = {};
+  Object.entries(route.query).forEach(([key, value]) => {
+    if (Array.isArray(value)) next[key] = value.filter(Boolean).join(',');
+    else if (value !== null && value !== undefined) next[key] = String(value);
+  });
+
+  if (page.value !== 1) next.page = String(page.value);
+  else delete next.page;
+  if (size.value !== props.defaultPageSize) next.size = String(size.value);
+  else delete next.size;
+
+  for (const f of props.searchFields) {
+    const encoded = encodeQueryValue(f, searchForm.value[f.prop]);
+    if (encoded === undefined) delete next[f.prop];
+    else next[f.prop] = encoded;
+  }
+  return next;
+};
+
+const isRelevantQuerySame = (
+  source: QuerySource,
+  target: Record<string, string | undefined>,
+) => {
+  const normalize = (v: unknown) => {
+    if (v === undefined || v === null) return undefined;
+    return Array.isArray(v) ? v.map(String).join(',') : String(v);
+  };
+  return ['page', 'size', ...props.searchFields.map((f) => f.prop)].every(
+    (key) => normalize(source[key]) === normalize(target[key]),
+  );
+};
+
+const syncUrlState = () => {
+  if (!props.syncUrl) return;
+  const target = buildUrlQuery();
+  if (isRelevantQuerySame(route.query as QuerySource, target)) return;
+  void router.replace({ query: target });
+};
+
+watch(
+  () => route.query,
+  (query) => {
+    if (!props.syncUrl) return;
+    const source = query as QuerySource;
+    if (isRelevantQuerySame(source, buildUrlQuery())) return;
+    applyUrlState(source);
+    fetchData();
+  },
+);
+//#endregion
+
 // ! ----- 初始化搜索表单 -----
 //#region
-const initSearchForm = () => {
+const initSearchForm = (source?: QuerySource) => {
   for (const f of props.searchFields) {
-    searchForm.value[f.prop] = f.defaultValue ?? (f.type === 'daterange' ? null : '');
+    searchForm.value[f.prop] =
+      props.syncUrl && source && source[f.prop] !== undefined
+        ? decodeQueryValue(f, source[f.prop])
+        : defaultSearchValue(f);
   }
+};
+
+const applyUrlState = (source: QuerySource) => {
+  initSearchForm(source);
+  const n = Number(source.page);
+  page.value = Number.isInteger(n) && n > 0 ? n : 1;
+  const s = Number(source.size);
+  size.value = Math.min(Number.isInteger(s) && s > 0 ? s : props.defaultPageSize, 100);
+  clearSelection();
 };
 //#endregion
 
@@ -126,6 +227,7 @@ const buildRequestParams = (targetPage: number, targetSize: number) => {
 };
 
 const fetchData = async () => {
+  syncUrlState();
   const seq = ++requestSeq;
   loading.value = true;
   try {
@@ -344,7 +446,8 @@ const resolveSelectOptions = (f: SearchField) => {
 // ! ----- 生命周期 -----
 //#region
 onMounted(() => {
-  initSearchForm();
+  if (props.syncUrl) applyUrlState(route.query as QuerySource);
+  else initSearchForm();
   if (props.immediate) fetchData();
 });
 //#endregion
