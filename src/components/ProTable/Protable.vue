@@ -47,6 +47,8 @@ interface Props {
   syncUrl?: boolean;
   /** 是否展示已生效筛选条件 chip */
   showFilterChips?: boolean;
+  /** 分页大小记忆的存储键，默认按当前路由区分 */
+  pageSizeStorageKey?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -63,6 +65,7 @@ const props = withDefaults(defineProps<Props>(), {
   emptyText: '暂无数据',
   syncUrl: false,
   showFilterChips: false,
+  pageSizeStorageKey: undefined,
 });
 
 const emit = defineEmits<{
@@ -186,6 +189,7 @@ watch(
     const source = query as QuerySource;
     if (isRelevantQuerySame(source, buildUrlQuery())) return;
     applyUrlState(source);
+    applyStoredPageSize(source.size);
     fetchData();
   },
 );
@@ -297,8 +301,47 @@ const handleSizeChange = (s: number) => {
   size.value = Math.min(s, 100);
   page.value = 1;
   if (!props.crossPageSelection) clearSelection();
+  writeStoredPageSize(size.value);
   fetchData();
 };
+
+// ! ----- 分页大小记忆 -----
+//#region
+const pageSizeStorageKey = computed(
+  () => `pro-table:page-size:${props.pageSizeStorageKey ?? String(route.name ?? 'default')}`,
+);
+
+const readStoredPageSize = (): number | null => {
+  try {
+    const raw = localStorage.getItem(pageSizeStorageKey.value);
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n <= 0) return null;
+    return props.pageSizes.includes(n) ? n : null;
+  } catch {
+    return null;
+  }
+};
+
+const writeStoredPageSize = (value: number) => {
+  try {
+    localStorage.setItem(pageSizeStorageKey.value, String(value));
+  } catch {
+    // 隐私模式或存储已满时忽略
+  }
+};
+
+/** 应用记忆的分页大小；URL 显式指定 size 时以 URL 为准 */
+const applyStoredPageSize = (urlSize?: unknown) => {
+  const explicit = Number(urlSize);
+  if (Number.isInteger(explicit) && explicit > 0) {
+    size.value = Math.min(explicit, 100);
+    writeStoredPageSize(size.value);
+    return;
+  }
+  const stored = readStoredPageSize();
+  if (stored) size.value = stored;
+};
+//#endregion
 
 const getRowKey = (row: T) => String((row as Record<string, unknown>)[props.rowKey]);
 
@@ -501,6 +544,7 @@ defineExpose({
 //#region
 const visibleColumns = computed(() => props.columns.filter((c) => c.visible !== false));
 const selectedCount = computed(() => selectedRows.value.length);
+const totalPages = computed(() => (size.value > 0 ? Math.ceil(total.value / size.value) : 0));
 
 const colKey = (col: ProTableColumn<T>, i: number) => {
   return col.prop || col.type || col.label || `col-${i}`;
@@ -517,8 +561,14 @@ const resolveSelectOptions = (f: SearchField) => {
 // ! ----- 生命周期 -----
 //#region
 onMounted(() => {
-  if (props.syncUrl) applyUrlState(route.query as QuerySource);
-  else initSearchForm();
+  if (props.syncUrl) {
+    const source = route.query as QuerySource;
+    applyUrlState(source);
+    applyStoredPageSize(source.size);
+  } else {
+    initSearchForm();
+    applyStoredPageSize();
+  }
   if (props.immediate) fetchData();
 });
 //#endregion
@@ -701,11 +751,13 @@ onMounted(() => {
 
     <!-- 分页 -->
     <div class="pro-table__pagination">
+      <span v-if="totalPages > 1" class="pro-table__pagination-tip">共 {{ totalPages }} 页</span>
       <el-pagination
         :current-page="page"
         :page-size="size"
         :page-sizes="pageSizes"
         :total="total"
+        :pager-count="5"
         background
         layout="total, sizes, prev, pager, next, jumper"
         @current-change="handlePageChange"
@@ -759,7 +811,14 @@ onMounted(() => {
   .pro-table__pagination {
     display: flex;
     justify-content: flex-end;
+    align-items: center;
+    gap: @spacing-sm;
     margin-top: @spacing-md;
+
+    .pro-table__pagination-tip {
+      color: var(--color-text-placeholder);
+      font-size: @font-size-sm;
+    }
   }
 }
 </style>
