@@ -216,8 +216,13 @@ const onDeleteUser = async (row: AdminUser) => {
     return;
   }
 
-  await usersApi.deleteUser(row.id);
-  ElMessage.success('删除成功');
+  proTableRef.value?.setRowLoading(row.id, true);
+  try {
+    await usersApi.deleteUser(row.id);
+    ElMessage.success('删除成功');
+  } finally {
+    proTableRef.value?.setRowLoading(row.id, false);
+  }
   await proTableRef.value?.refresh();
 };
 
@@ -358,6 +363,7 @@ const onBatchDeleteUsers = async (selected: AdminUser[]) => {
           text
           type="danger"
           :icon="Delete"
+          :loading="proTableRef?.isRowLoading(row.id)"
           @click="onDeleteUser(row)"
         >
           删除

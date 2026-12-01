@@ -112,6 +112,8 @@ const selectedRows = ref<T[]>([]) as import('vue').Ref<T[]>;
 const selectedMap = shallowRef<Map<string, T>>(new Map());
 const selectedPositions = new Map<string, number>();
 const selectAllLoading = ref(false);
+/** 行级 loading：按行主键标记，仅影响该行的操作按钮 */
+const rowLoadingMap = shallowRef(new Map<string, boolean>());
 let syncingSelection = 0;
 //#endregion
 
@@ -509,6 +511,15 @@ const clearSelection = () => {
   tableRef.value?.clearSelection?.();
 };
 
+const setRowLoading = (key: string | number, value: boolean) => {
+  const next = new Map(rowLoadingMap.value);
+  if (value) next.set(String(key), true);
+  else next.delete(String(key));
+  rowLoadingMap.value = next;
+};
+
+const isRowLoading = (key: string | number) => rowLoadingMap.value.get(String(key)) === true;
+
 const fetchAllRows = async (action: string) => {
   if (total.value === 0) return [];
 
@@ -557,6 +568,8 @@ defineExpose({
   clearSelection,
   getAllData,
   selectAllFiltered,
+  setRowLoading,
+  isRowLoading,
 });
 //#endregion
 
@@ -565,6 +578,8 @@ defineExpose({
 const visibleColumns = computed(() => props.columns.filter((c) => c.visible !== false));
 const selectedCount = computed(() => selectedRows.value.length);
 const totalPages = computed(() => (size.value > 0 ? Math.ceil(total.value / size.value) : 0));
+/** 首屏无数据时展示骨架屏，避免白屏 */
+const showSkeleton = computed(() => loading.value && rows.value.length === 0);
 
 const colKey = (col: ProTableColumn<T>, i: number) => {
   return col.prop || col.type || col.label || `col-${i}`;
@@ -733,9 +748,13 @@ onMounted(() => {
     </slot>
 
     <!-- 表格 -->
+    <div v-if="showSkeleton" class="pro-table__skeleton">
+      <el-skeleton :rows="6" animated />
+    </div>
     <el-table
       ref="tableRef"
       v-bind="{ stripe: true, ...$attrs }"
+      v-show="!showSkeleton"
       v-loading="loading"
       :data="rows"
       :row-key="rowKey"
@@ -836,6 +855,12 @@ onMounted(() => {
 
   .pro-table__table {
     width: 100%;
+  }
+
+  .pro-table__skeleton {
+    padding: @spacing-md;
+    background: var(--color-bg-container);
+    border-radius: @border-radius-small;
   }
 
   .pro-table__pagination {

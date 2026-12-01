@@ -430,8 +430,13 @@ const onDeleteAsset = async (row: DesignAsset) => {
     return;
   }
 
-  await assetsApi.deleteAsset(row.id);
-  ElMessage.success('删除成功');
+  proTableRef.value?.setRowLoading(row.id, true);
+  try {
+    await assetsApi.deleteAsset(row.id);
+    ElMessage.success('删除成功');
+  } finally {
+    proTableRef.value?.setRowLoading(row.id, false);
+  }
   await proTableRef.value?.refresh();
 };
 //#endregion
@@ -785,7 +790,15 @@ onMounted(() => {
       <template #col-actions="{ row }">
         <el-button text type="primary" :icon="Edit" @click="openEditAsset(row)">编辑</el-button>
         <el-button text type="warning" :icon="Setting" @click="goI18n(row)">国际化</el-button>
-        <el-button text type="danger" :icon="Delete" @click="onDeleteAsset(row)">删除</el-button>
+        <el-button
+          text
+          type="danger"
+          :icon="Delete"
+          :loading="proTableRef?.isRowLoading(row.id)"
+          @click="onDeleteAsset(row)"
+        >
+          删除
+        </el-button>
       </template>
     </ProTable>
 

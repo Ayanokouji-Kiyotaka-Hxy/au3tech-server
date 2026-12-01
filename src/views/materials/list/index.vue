@@ -275,8 +275,13 @@ const onDelete = async (row: Material) => {
     return;
   }
 
-  await materialsApi.deleteMaterial(row.id);
-  ElMessage.success('删除成功');
+  proTableRef.value?.setRowLoading(row.id, true);
+  try {
+    await materialsApi.deleteMaterial(row.id);
+    ElMessage.success('删除成功');
+  } finally {
+    proTableRef.value?.setRowLoading(row.id, false);
+  }
   await proTableRef.value?.refresh();
 };
 //#endregion
@@ -429,7 +434,15 @@ onMounted(() => {
         <el-button text type="primary" :icon="Link" @click="goDetail(row)">详情</el-button>
         <el-button text type="primary" :icon="Edit" @click="openEdit(row)">编辑</el-button>
         <el-button text type="warning" :icon="Setting" @click="goI18n(row)">国际化</el-button>
-        <el-button text type="danger" :icon="Delete" @click="onDelete(row)">删除</el-button>
+        <el-button
+          text
+          type="danger"
+          :icon="Delete"
+          :loading="proTableRef?.isRowLoading(row.id)"
+          @click="onDelete(row)"
+        >
+          删除
+        </el-button>
       </template>
     </pro-table>
 
