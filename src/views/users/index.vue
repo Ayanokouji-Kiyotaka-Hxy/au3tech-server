@@ -301,6 +301,7 @@ const onBatchDeleteUsers = async (selected: AdminUser[]) => {
       :selectable="true"
       :cross-page-selection="true"
       :sync-url="true"
+      show-filter-chips
     >
       <template #toolbar>
         <el-button type="primary" :icon="Plus" @click="openCreate">新建用户</el-button>

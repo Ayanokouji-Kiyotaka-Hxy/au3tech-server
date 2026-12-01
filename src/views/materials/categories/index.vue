@@ -3,7 +3,7 @@ import type { MaterialCategory, MaterialCategoryPayload } from '@/types';
 import { Delete, Edit, FolderAdd, Plus, Refresh, Setting } from '@element-plus/icons-vue';
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import * as materialsApi from '@/api/materials';
-import { BatchActionBar, FormDialog, type FormField } from '@/components';
+import { BatchActionBar, FilterChips, FormDialog, type FormField } from '@/components';
 import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
 import {
   checkBatchLimit,
@@ -218,6 +218,14 @@ const visibleTreeData = computed(() => {
   return filterNodes(treeData.value);
 });
 
+const filterChips = computed(() =>
+  urlState.keyword ? [{ prop: 'keyword', label: '关键词', text: urlState.keyword }] : [],
+);
+
+const clearKeyword = () => {
+  urlState.keyword = '';
+};
+
 const expandedRowKeys = computed(() => {
   const expandableIds = expandableCategoryIds.value;
   const raw = urlState.expanded;
@@ -327,6 +335,8 @@ onMounted(loadTree);
           </div>
         </div>
       </template>
+
+      <FilterChips :items="filterChips" @remove="clearKeyword" @clear="clearKeyword" />
 
       <BatchActionBar
         v-if="selectedRows.length > 0"

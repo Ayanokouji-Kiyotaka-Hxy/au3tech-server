@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
 import { Delete, Download, Edit, Plus, Refresh } from '@element-plus/icons-vue';
-import { BatchActionBar, FormDialog, JsonEditor, ListExport } from '@/components';
+import { BatchActionBar, FilterChips, FormDialog, JsonEditor, ListExport } from '@/components';
 import type { FormField } from '@/components/FormDialog/types';
 import * as configsApi from '@/api/configs';
 import {
@@ -51,6 +51,14 @@ const visibleRows = computed(() => {
     [row.machineId, row.machineName].some((value) => (value ?? '').toLowerCase().includes(keyword)),
   );
 });
+
+const filterChips = computed(() =>
+  urlState.keyword ? [{ prop: 'keyword', label: '关键词', text: urlState.keyword }] : [],
+);
+
+const clearKeyword = () => {
+  urlState.keyword = '';
+};
 
 // ! ----- 多选与批量删除 -----
 //#region
@@ -227,6 +235,8 @@ onMounted(loadConfigs);
           </div>
         </div>
       </template>
+
+      <FilterChips :items="filterChips" @remove="clearKeyword" @clear="clearKeyword" />
 
       <BatchActionBar
         v-if="selectedRows.length > 0"
