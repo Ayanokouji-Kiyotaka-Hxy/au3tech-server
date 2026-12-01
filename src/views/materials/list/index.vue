@@ -9,6 +9,7 @@ import {
 import {
   BatchActionBar,
   FormDialog,
+  ListExport,
   ProTable,
   type FormField,
   type ProTableColumn,
@@ -26,7 +27,8 @@ import type {
   MaterialSchemePayload,
 } from '@/types';
 import { formatTime } from '@/utils/tools';
-import { Delete, Edit, Link, Plus, Setting } from '@element-plus/icons-vue';
+import type { ExportColumn } from '@/utils/export';
+import { Delete, Download, Edit, Link, Plus, Setting } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
@@ -102,6 +104,7 @@ const loadFeatures = async () => {
 // ! ----- ProTable 配置 -----
 //#region
 const proTableRef = useTemplateRef('proTableRef');
+const listExportRef = useTemplateRef('listExportRef');
 
 const columns: ProTableColumn<Material>[] = [
   { type: 'index', label: '#', width: 60, align: 'center' },
@@ -142,6 +145,18 @@ const columns: ProTableColumn<Material>[] = [
     formatter: (r) => formatTime(r.updatedAt),
   },
   { label: '操作', width: 400, fixed: 'right', align: 'center', slot: 'actions' },
+];
+
+const exportColumns: ExportColumn<Material>[] = [
+  { key: 'name', title: '材料名称' },
+  { key: 'brand', title: '品牌' },
+  { key: 'thicknessMm', title: '厚度', value: (row) => row.thicknessMm != null ? `${row.thicknessMm} mm` : '—' },
+  { key: 'categoryId', title: '分类', value: (row) => categoryMap.value.get(row.categoryId) ?? `#${row.categoryId}` },
+  { key: 'featureIds', title: '特性', value: (row) => row.featureIds?.map((id) => featureMap.value.get(id) ?? String(id)).join(' / ') ?? '' },
+  { key: 'locale', title: '国际化', value: (row) => row.locale?.length ? row.locale.map((loc) => getDictLabel('locale', loc, loc)).join(' / ') : '仅主名称' },
+  { key: 'schemeCount', title: '方案', value: (row) => `${row.schemeCount} 个` },
+  { key: 'createdAt', title: '创建时间', value: (row) => formatTime(row.createdAt) },
+  { key: 'updatedAt', title: '更新时间', value: (row) => formatTime(row.updatedAt) },
 ];
 
 const searchFields = computed<SearchField[]>(() => [
@@ -344,9 +359,24 @@ onMounted(() => {
         <el-button type="primary" :icon="Plus" @click="openCreate">新建材料</el-button>
       </template>
 
+      <template #toolbar-extra>
+        <ListExport
+          ref="listExportRef"
+          entity="材料"
+          storage-key="materials.list.export"
+          :columns="exportColumns"
+          :get-current-rows="() => proTableRef?.getCurrentRows() ?? []"
+          :get-selected-rows="() => proTableRef?.getSelectionInListOrder() ?? []"
+          :disabled="batchDeleting"
+        />
+      </template>
+
       <!-- 批量操作栏 -->
-      <template #selection-bar="{ count, selected, clear }">
+      <template #selection-bar="{ count, selected, clear, selectAllLoading }">
         <BatchActionBar :count="count" :loading="batchDeleting" @clear="clear">
+          <el-button text type="primary" :icon="Download" :disabled="batchDeleting || selectAllLoading" @click="listExportRef?.openSelected()">
+            导出选中
+          </el-button>
           <el-button
             text
             type="danger"

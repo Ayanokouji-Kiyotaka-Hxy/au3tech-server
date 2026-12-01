@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref, useTemplateRef } from 'vue';
 import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
-import { Delete, Edit, Plus, Refresh } from '@element-plus/icons-vue';
-import { BatchActionBar, FormDialog, JsonEditor } from '@/components';
+import { Delete, Download, Edit, Plus, Refresh } from '@element-plus/icons-vue';
+import { BatchActionBar, FormDialog, JsonEditor, ListExport } from '@/components';
 import type { FormField } from '@/components/FormDialog/types';
 import * as configsApi from '@/api/configs';
 import {
@@ -13,10 +13,18 @@ import {
 } from '@/utils/batch';
 import type { MachineConfig, MachineConfigPayload } from '@/types';
 import { formatTime } from '@/utils/tools';
+import type { ExportColumn } from '@/utils/export';
 
 // ! ----- 列表 -----
 const loading = ref(false);
 const rows = ref<MachineConfig[]>([]);
+const listExportRef = useTemplateRef('listExportRef');
+const exportColumns: ExportColumn<MachineConfig>[] = [
+  { key: 'machineId', title: '机器 ID' },
+  { key: 'machineName', title: '设备名称' },
+  { key: 'createdAt', title: '创建时间', value: (row) => formatTime(row.createdAt) },
+  { key: 'updatedAt', title: '更新时间', value: (row) => formatTime(row.updatedAt) },
+];
 
 const loadConfigs = async () => {
   loading.value = true;
@@ -38,6 +46,17 @@ const batchDeleteFailures = ref<BatchFailure<MachineConfig>[]>([]);
 
 const handleSelectionChange = (rows: MachineConfig[]) => {
   selectedRows.value = rows;
+};
+
+const getCurrentForExport = () => {
+  if (loading.value) throw new Error('列表正在加载，请稍后导出');
+  return rows.value;
+};
+
+const getSelectedForExport = () => {
+  if (loading.value) throw new Error('列表正在加载，请稍后导出');
+  const keys = new Set(selectedRows.value.map((row) => row.machineId));
+  return rows.value.filter((row) => keys.has(row.machineId));
 };
 
 const clearSelection = () => {
@@ -172,6 +191,16 @@ onMounted(loadConfigs);
         <div class="header">
           <span>机器配置管理（{{ rows.length }} 台）</span>
           <div class="header-actions">
+            <ListExport
+              ref="listExportRef"
+              entity="机器配置"
+              storage-key="configs.list.export"
+              current-label="当前列表"
+              :columns="exportColumns"
+              :get-current-rows="getCurrentForExport"
+              :get-selected-rows="getSelectedForExport"
+              :disabled="loading || batchDeleting"
+            />
             <el-button :icon="Refresh" :loading="loading" @click="loadConfigs">刷新</el-button>
             <el-button type="primary" :icon="Plus" @click="openCreate">新增配置</el-button>
           </div>
@@ -184,6 +213,9 @@ onMounted(loadConfigs);
         :loading="batchDeleting"
         @clear="clearSelection"
       >
+        <el-button text type="primary" :icon="Download" :disabled="loading || batchDeleting" @click="listExportRef?.openSelected()">
+          导出选中
+        </el-button>
         <el-button
           text
           type="danger"

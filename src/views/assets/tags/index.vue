@@ -2,6 +2,7 @@
 import { assetsApi } from '@/api';
 import {
   BatchActionBar,
+  ListExport,
   ProTable,
   FormDialog,
   type FormField,
@@ -16,7 +17,8 @@ import {
   type BatchFailure,
 } from '@/utils/batch';
 import { formatTime, localeLabel } from '@/utils/tools';
-import { Delete, Edit, Plus, Setting } from '@element-plus/icons-vue';
+import type { ExportColumn } from '@/utils/export';
+import { Delete, Download, Edit, Plus, Setting } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
@@ -24,6 +26,7 @@ import { useRouter } from 'vue-router';
 const router = useRouter();
 
 const proTableRef = useTemplateRef('proTableRef');
+const listExportRef = useTemplateRef('listExportRef');
 const dialogRef = useTemplateRef('dialogRef');
 
 // ! ----- ProTable -----
@@ -41,6 +44,14 @@ const columns: ProTableColumn<AssetTag>[] = [
   { prop: 'locale', label: '国际化', width: 160, slot: 'locale' },
   { prop: 'createdAt', label: '创建时间', width: 160, formatter: (r) => formatTime(r.createdAt) },
   { label: '操作', width: 300, fixed: 'right', align: 'center', slot: 'actions' },
+];
+
+const exportColumns: ExportColumn<AssetTag>[] = [
+  { key: 'id', title: 'ID' },
+  { key: 'name', title: '标签名' },
+  { key: 'assetCount', title: '素材个数', value: (row) => row.assetCount ?? 0 },
+  { key: 'locale', title: '国际化', value: (row) => row.locale?.length ? row.locale.map(localeLabel).join(' / ') : '仅主名称' },
+  { key: 'createdAt', title: '创建时间', value: (row) => formatTime(row.createdAt) },
 ];
 
 const searchFields: SearchField[] = [
@@ -180,9 +191,24 @@ const goI18n = (row: AssetTag) => {
         <el-button type="primary" :icon="Plus" @click="openCreate">新建标签</el-button>
       </template>
 
+      <template #toolbar-extra>
+        <ListExport
+          ref="listExportRef"
+          entity="标签"
+          storage-key="assets.tags.export"
+          :columns="exportColumns"
+          :get-current-rows="() => proTableRef?.getCurrentRows() ?? []"
+          :get-selected-rows="() => proTableRef?.getSelectionInListOrder() ?? []"
+          :disabled="batchDeleting"
+        />
+      </template>
+
       <!-- 批量操作栏 -->
-      <template #selection-bar="{ count, selected, clear }">
+      <template #selection-bar="{ count, selected, clear, selectAllLoading }">
         <BatchActionBar :count="count" :loading="batchDeleting" @clear="clear">
+          <el-button text type="primary" :icon="Download" :disabled="batchDeleting || selectAllLoading" @click="listExportRef?.openSelected()">
+            导出选中
+          </el-button>
           <el-button
             text
             type="danger"

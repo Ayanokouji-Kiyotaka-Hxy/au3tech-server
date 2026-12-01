@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, reactive, ref, useTemplateRef } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Delete, Edit, Key, Plus } from '@element-plus/icons-vue';
+import { Delete, Download, Edit, Key, Plus } from '@element-plus/icons-vue';
 import type { FormInstance, FormRules } from 'element-plus';
-import { BatchActionBar, DictTag, FormDialog, ProTable } from '@/components';
+import { BatchActionBar, DictTag, FormDialog, ListExport, ProTable } from '@/components';
 import type { FormField } from '@/components/FormDialog/types';
 import type { ProTableColumn, SearchField } from '@/components/ProTable/types';
 import * as usersApi from '@/api/users';
@@ -21,12 +21,15 @@ import type {
   UpdateUserPayload,
 } from '@/types';
 import { formatTime } from '@/utils/tools';
+import { getDictLabel } from '@/constants/dict';
+import type { ExportColumn } from '@/utils/export';
 
 const authStore = useAuthStore();
 const currentUserId = computed(() => authStore.user?.id);
 
 // ! ----- ProTable -----
 const proTableRef = useTemplateRef('proTableRef');
+const listExportRef = useTemplateRef('listExportRef');
 
 const columns: ProTableColumn<AdminUser>[] = [
   // { type: 'index', label: '#', width: 60, align: 'center' },
@@ -41,6 +44,14 @@ const columns: ProTableColumn<AdminUser>[] = [
     formatter: (r) => formatTime(r.createdAt),
   },
   { label: '操作', width: 300, fixed: 'right', align: 'center', slot: 'actions' },
+];
+
+const exportColumns: ExportColumn<AdminUser>[] = [
+  { key: 'id', title: 'ID' },
+  { key: 'name', title: '姓名' },
+  { key: 'email', title: '邮箱' },
+  { key: 'role', title: '角色', value: (row) => getDictLabel('role', row.role, row.role) },
+  { key: 'createdAt', title: '创建时间', value: (row) => formatTime(row.createdAt) },
 ];
 
 const searchFields: SearchField[] = [
@@ -294,9 +305,24 @@ const onBatchDeleteUsers = async (selected: AdminUser[]) => {
         <el-button type="primary" :icon="Plus" @click="openCreate">新建用户</el-button>
       </template>
 
+      <template #toolbar-extra>
+        <ListExport
+          ref="listExportRef"
+          entity="用户"
+          storage-key="users.list.export"
+          :columns="exportColumns"
+          :get-current-rows="() => proTableRef?.getCurrentRows() ?? []"
+          :get-selected-rows="() => proTableRef?.getSelectionInListOrder() ?? []"
+          :disabled="batchDeleting"
+        />
+      </template>
+
       <!-- 批量操作栏 -->
-      <template #selection-bar="{ count, selected, clear }">
+      <template #selection-bar="{ count, selected, clear, selectAllLoading }">
         <BatchActionBar :count="count" :loading="batchDeleting" @clear="clear">
+          <el-button text type="primary" :icon="Download" :disabled="batchDeleting || selectAllLoading" @click="listExportRef?.openSelected()">
+            导出选中
+          </el-button>
           <el-button
             text
             type="danger"

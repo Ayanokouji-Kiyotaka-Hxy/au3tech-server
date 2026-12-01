@@ -91,7 +91,9 @@ const size = ref(props.defaultPageSize);
 const searchForm = ref<Record<string, unknown>>({});
 const selectedRows = ref<T[]>([]) as import('vue').Ref<T[]>;
 const selectedMap = shallowRef<Map<string, T>>(new Map());
+const selectedPositions = new Map<string, number>();
 const selectAllLoading = ref(false);
+let syncingSelection = 0;
 //#endregion
 
 // ! ----- 初始化搜索表单 -----
@@ -133,7 +135,21 @@ const fetchData = async () => {
 
     rows.value = res.data;
     total.value = res.total || 0;
-    if (!props.crossPageSelection) clearSelection();
+    if (!props.crossPageSelection) {
+      clearSelection();
+    } else {
+      rows.value.forEach((row, index) => {
+        const key = getRowKey(row);
+        if (selectedMap.value.has(key)) {
+          selectedMap.value.set(key, row);
+          selectedPositions.set(key, (params.page - 1) * params.size + index);
+        }
+      });
+      syncSelection();
+      await restoreVisibleSelection();
+    }
+
+    if (seq !== requestSeq) return;
 
     emit('loaded', res);
   } catch {
@@ -181,7 +197,22 @@ const syncSelection = () => {
   emit('selection-change', selectedRows.value);
 };
 
+const restoreVisibleSelection = async () => {
+  syncingSelection++;
+  try {
+    await nextTick();
+    tableRef.value?.clearSelection();
+    rows.value.forEach((row) => {
+      if (selectedMap.value.has(getRowKey(row))) tableRef.value?.toggleRowSelection(row, true);
+    });
+    await nextTick();
+  } finally {
+    syncingSelection--;
+  }
+};
+
 const handleSelectionChange = (visibleRows: T[]) => {
+  if (syncingSelection > 0 || loading.value) return;
   if (!props.crossPageSelection) {
     selectedRows.value = visibleRows;
     emit('selection-change', visibleRows);
@@ -189,10 +220,15 @@ const handleSelectionChange = (visibleRows: T[]) => {
   }
 
   const selectedKeys = new Set(visibleRows.map(getRowKey));
-  rows.value.forEach((row) => {
+  rows.value.forEach((row, index) => {
     const key = getRowKey(row);
-    if (selectedKeys.has(key)) selectedMap.value.set(key, row);
-    else selectedMap.value.delete(key);
+    if (selectedKeys.has(key)) {
+      selectedMap.value.set(key, row);
+      selectedPositions.set(key, (page.value - 1) * size.value + index);
+    } else {
+      selectedMap.value.delete(key);
+      selectedPositions.delete(key);
+    }
   });
   syncSelection();
 };
@@ -213,8 +249,26 @@ const getSelection = (): T[] => {
   return selectedRows.value;
 };
 
+const getCurrentRows = (): T[] => {
+  if (loading.value) throw new Error('列表正在加载，请稍后导出');
+  return rows.value;
+};
+
+const getSelectionInListOrder = (): T[] => {
+  if (loading.value || selectAllLoading.value) throw new Error('列表正在加载，请稍后导出');
+  if (!props.crossPageSelection) {
+    const keys = new Set(selectedRows.value.map(getRowKey));
+    return rows.value.filter((row) => keys.has(getRowKey(row)));
+  }
+  return [...selectedRows.value].sort(
+    (a, b) => (selectedPositions.get(getRowKey(a)) ?? Infinity) -
+      (selectedPositions.get(getRowKey(b)) ?? Infinity),
+  );
+};
+
 const clearSelection = () => {
   selectedMap.value = new Map();
+  selectedPositions.clear();
   selectedRows.value = [];
   tableRef.value?.clearSelection?.();
 };
@@ -247,11 +301,12 @@ const selectAllFiltered = async () => {
     if (all.length === 0) return;
 
     selectedMap.value = new Map(all.map((row) => [getRowKey(row), row]));
+    selectedPositions.clear();
+    all.forEach((row, index) => selectedPositions.set(getRowKey(row), index));
     selectedRows.value = all;
     emit('selection-change', all);
 
-    await nextTick();
-    rows.value.forEach((row) => tableRef.value?.toggleRowSelection(row, true));
+    await restoreVisibleSelection();
   } finally {
     selectAllLoading.value = false;
   }
@@ -261,6 +316,8 @@ defineExpose({
   refresh,
   reload,
   getSelection,
+  getCurrentRows,
+  getSelectionInListOrder,
   clearSelection,
   getAllData,
   selectAllFiltered,

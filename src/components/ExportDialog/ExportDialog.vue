@@ -9,6 +9,7 @@ interface Props {
   fields: ExportFieldOption[];
   storageKey: string;
   scopes?: { value: string; label: string }[];
+  initialScope?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -72,7 +73,12 @@ watch(
 watch(
   () => props.modelValue,
   (open) => {
-    if (open) loadConfig();
+    if (open) {
+      loadConfig();
+      if (props.initialScope && props.scopes.some((item) => item.value === props.initialScope)) {
+        scope.value = props.initialScope;
+      }
+    }
   },
 );
 

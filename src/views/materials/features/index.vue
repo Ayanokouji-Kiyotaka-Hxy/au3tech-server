@@ -8,6 +8,7 @@ import {
 } from '@/utils/batch';
 import {
   BatchActionBar,
+  ListExport,
   ProTable,
   FormDialog,
   UploadButton,
@@ -18,7 +19,8 @@ import {
 } from '@/components';
 import type { MaterialFeature, MaterialFeaturePayload } from '@/types';
 import { formatTime, localeLabel } from '@/utils/tools';
-import { Delete, Edit, Plus, Setting } from '@element-plus/icons-vue';
+import type { ExportColumn } from '@/utils/export';
+import { Delete, Download, Edit, Plus, Setting } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
@@ -28,6 +30,7 @@ const router = useRouter();
 // ! ----- ProTable配置 -----
 //#region
 const proTableRef = useTemplateRef('proTableRef');
+const listExportRef = useTemplateRef('listExportRef');
 
 const columns: ProTableColumn<MaterialFeature>[] = [
   { type: 'index', label: '#', width: 60, align: 'center' },
@@ -45,6 +48,16 @@ const columns: ProTableColumn<MaterialFeature>[] = [
   { prop: 'createdAt', label: '创建时间', width: 160, formatter: (r) => formatTime(r.createdAt) },
   { prop: 'updatedAt', label: '更新时间', width: 160, formatter: (r) => formatTime(r.updatedAt) },
   { label: '操作', width: 300, fixed: 'right', align: 'center', slot: 'actions' },
+];
+
+const exportColumns: ExportColumn<MaterialFeature>[] = [
+  { key: 'iconUrl', title: '图标' },
+  { key: 'content', title: '内容' },
+  { key: 'description', title: '描述', value: (row) => row.description || '-' },
+  { key: 'locale', title: '国际化', value: (row) => row.locale?.length ? row.locale.map(localeLabel).join(' / ') : '仅主名称' },
+  { key: 'detailUrl', title: '详情链接' },
+  { key: 'createdAt', title: '创建时间', value: (row) => formatTime(row.createdAt) },
+  { key: 'updatedAt', title: '更新时间', value: (row) => formatTime(row.updatedAt) },
 ];
 
 const searchFields: SearchField[] = [
@@ -212,9 +225,24 @@ const onBatchDelete = async (selected: MaterialFeature[]) => {
         <el-button type="primary" :icon="Plus" @click="openCreate">新建特性</el-button>
       </template>
 
+      <template #toolbar-extra>
+        <ListExport
+          ref="listExportRef"
+          entity="特性"
+          storage-key="materials.features.export"
+          :columns="exportColumns"
+          :get-current-rows="() => proTableRef?.getCurrentRows() ?? []"
+          :get-selected-rows="() => proTableRef?.getSelectionInListOrder() ?? []"
+          :disabled="batchDeleting"
+        />
+      </template>
+
       <!-- 批量操作栏 -->
-      <template #selection-bar="{ count, selected, clear }">
+      <template #selection-bar="{ count, selected, clear, selectAllLoading }">
         <BatchActionBar :count="count" :loading="batchDeleting" @clear="clear">
+          <el-button text type="primary" :icon="Download" :disabled="batchDeleting || selectAllLoading" @click="listExportRef?.openSelected()">
+            导出选中
+          </el-button>
           <el-button
             text
             type="danger"
