@@ -2,7 +2,14 @@
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
 import { Delete, Download, Edit, Plus, Refresh } from '@element-plus/icons-vue';
-import { BatchActionBar, FilterChips, FormDialog, JsonEditor, ListExport } from '@/components';
+import {
+  BatchActionBar,
+  EmptyState,
+  FilterChips,
+  FormDialog,
+  JsonEditor,
+  ListExport,
+} from '@/components';
 import type { FormField } from '@/components/FormDialog/types';
 import * as configsApi from '@/api/configs';
 import {
@@ -264,9 +271,19 @@ onMounted(loadConfigs);
         :data="visibleRows"
         row-key="machineId"
         stripe
-        :empty-text="urlState.keyword ? '未找到匹配的机器配置' : '暂无机器配置，点击「新增配置」开始'"
         @selection-change="handleSelectionChange"
       >
+        <template #empty>
+          <EmptyState :type="urlState.keyword ? 'no-result' : 'empty'">
+            <template #actions>
+              <el-button v-if="urlState.keyword" @click="clearKeyword">重置关键词</el-button>
+              <el-button v-else type="primary" :icon="Plus" @click="openCreate">
+                新增配置
+              </el-button>
+            </template>
+          </EmptyState>
+        </template>
+
         <el-table-column type="selection" width="48" fixed="left" />
         <el-table-column prop="machineId" label="机器 ID" width="150">
           <template #default="{ row }">

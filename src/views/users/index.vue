@@ -303,6 +303,13 @@ const onBatchDeleteUsers = async (selected: AdminUser[]) => {
       :sync-url="true"
       show-filter-chips
     >
+      <!-- 空态操作 -->
+      <template #empty-actions="{ type }">
+        <el-button v-if="type === 'empty'" type="primary" :icon="Plus" @click="openCreate">
+          新建用户
+        </el-button>
+      </template>
+
       <template #toolbar>
         <el-button type="primary" :icon="Plus" @click="openCreate">新建用户</el-button>
       </template>

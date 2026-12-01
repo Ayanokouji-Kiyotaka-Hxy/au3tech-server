@@ -189,6 +189,13 @@ const goI18n = (row: AssetTag) => {
       :sync-url="true"
       show-filter-chips
     >
+      <!-- 空态操作 -->
+      <template #empty-actions="{ type }">
+        <el-button v-if="type === 'empty'" type="primary" :icon="Plus" @click="openCreate">
+          新建标签
+        </el-button>
+      </template>
+
       <template #toolbar>
         <el-button type="primary" :icon="Plus" @click="openCreate">新建标签</el-button>
       </template>

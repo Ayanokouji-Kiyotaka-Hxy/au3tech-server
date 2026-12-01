@@ -680,6 +680,14 @@ onMounted(() => {
       show-filter-chips
       @loaded="handleLoaded"
     >
+      <!-- 空态操作 -->
+      <template #empty-actions="{ type }">
+        <template v-if="type === 'empty'">
+          <el-button type="primary" :icon="Plus" @click="openCreateAsset">新建素材</el-button>
+          <el-button @click="importDialogVisible = true">导入素材</el-button>
+        </template>
+      </template>
+
       <!-- 工具栏 -->
       <template #toolbar>
         <el-button type="primary" :icon="Plus" @click="openCreateAsset">新建素材</el-button>

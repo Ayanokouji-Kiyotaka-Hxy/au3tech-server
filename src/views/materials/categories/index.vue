@@ -3,7 +3,13 @@ import type { MaterialCategory, MaterialCategoryPayload } from '@/types';
 import { Delete, Edit, FolderAdd, Plus, Refresh, Setting } from '@element-plus/icons-vue';
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import * as materialsApi from '@/api/materials';
-import { BatchActionBar, FilterChips, FormDialog, type FormField } from '@/components';
+import {
+  BatchActionBar,
+  EmptyState,
+  FilterChips,
+  FormDialog,
+  type FormField,
+} from '@/components';
 import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
 import {
   checkBatchLimit,
@@ -363,10 +369,20 @@ onMounted(loadTree);
         :tree-props="{ children: 'children' }"
         :expand-row-keys="expandedRowKeys"
         stripe
-        :empty-text="urlState.keyword ? '未找到匹配的分类' : '暂无分类'"
         @selection-change="handleSelectionChange"
         @expand-change="handleExpandChange"
       >
+        <template #empty>
+          <EmptyState :type="urlState.keyword ? 'no-result' : 'empty'">
+            <template #actions>
+              <el-button v-if="urlState.keyword" @click="clearKeyword">重置关键词</el-button>
+              <el-button v-else type="primary" :icon="Plus" @click="openCreateRoot">
+                新增根分类
+              </el-button>
+            </template>
+          </EmptyState>
+        </template>
+
         <el-table-column type="selection" width="48" fixed="left" />
         <el-table-column prop="name" label="分类名称" min-width="100" />
         <el-table-column label="国际化" width="200">
