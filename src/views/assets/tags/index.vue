@@ -186,6 +186,7 @@ const goI18n = (row: AssetTag) => {
       :search-fields="searchFields"
       :selectable="true"
       :cross-page-selection="true"
+      :sync-url="true"
     >
       <template #toolbar>
         <el-button type="primary" :icon="Plus" @click="openCreate">新建标签</el-button>

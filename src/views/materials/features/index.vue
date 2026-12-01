@@ -219,6 +219,7 @@ const onBatchDelete = async (selected: MaterialFeature[]) => {
       :search-fields="searchFields"
       :selectable="true"
       :cross-page-selection="true"
+      :sync-url="true"
     >
       <template #toolbar>
         <el-button type="primary" :icon="Plus" @click="openCreate">新建特性</el-button>

@@ -676,6 +676,7 @@ onMounted(() => {
       :search-fields="searchFields"
       :selectable="true"
       :cross-page-selection="true"
+      :sync-url="true"
       @loaded="handleLoaded"
     >
       <!-- 工具栏 -->
