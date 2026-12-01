@@ -101,10 +101,10 @@ export const showBatchResult = async <T,>(
       cancelButtonText: '关闭',
       type: 'warning',
     });
-    await onRetry();
   } catch {
-    // 用户关闭结果弹窗
+    return;
   }
+  await onRetry();
 };
 
 export const checkBatchLimit = (action: string, count: number, entity: string) => {

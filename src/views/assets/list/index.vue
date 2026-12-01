@@ -17,6 +17,7 @@ import * as assetsApi from '@/api/assets';
 import {
   checkBatchLimit,
   runBatch,
+  runBatchSequential,
   showBatchResult,
   type BatchFailure,
 } from '@/utils/batch';
@@ -122,6 +123,7 @@ const exportFieldOptions = exportColumns.map((column) => ({
 
 const templateDialogVisible = ref(false);
 const importDialogVisible = ref(false);
+const importing = ref(false);
 
 interface AssetImportRow extends MappedImportRow {
   payload: DesignAssetPayload;
@@ -197,6 +199,49 @@ const validateAssetRows = (rows: MappedImportRow[]): ImportValidationResult<Asse
   });
 
   return { valid, invalid };
+};
+
+const executeAssetImport = async (items: AssetImportRow[]) => {
+  const result = await runBatchSequential(
+    items,
+    async (row) => {
+      await assetsApi.createAsset(row.payload, { slient: true });
+    },
+    (row) => `第 ${row.rowNumber} 行（${row.payload.name}）`,
+  );
+  importDialogVisible.value = false;
+  if (result.succeeded.length > 0) await proTableRef.value?.refresh();
+  await showBatchResult(
+    '导入',
+    result,
+    '条素材',
+    result.failed.length > 0
+      ? () =>
+          executeAssetImport(
+            result.failed.flatMap((failure) => (failure.item ? [failure.item] : [])),
+          )
+      : undefined,
+  );
+};
+
+const onImportSubmit = async (rows: MappedImportRow[]) => {
+  if (importing.value) return;
+  const checked = validateAssetRows(rows);
+  if (checked.invalid.length > 0 || checked.valid.length === 0) {
+    ElMessage.warning('导入数据未通过校验，请重新选择文件并检查');
+    return;
+  }
+  if (!checkBatchLimit('导入', checked.valid.length, '条素材')) return;
+
+  importing.value = true;
+  try {
+    await executeAssetImport(checked.valid);
+  } catch (error) {
+    console.error('素材导入发生异常', error);
+    ElMessage.error('导入发生异常，部分素材可能已创建，请核对后再重试');
+  } finally {
+    importing.value = false;
+  }
 };
 
 const assetImportTemplateFields: ImportTemplateField[] = [
@@ -617,7 +662,7 @@ onMounted(() => {
       </template>
 
       <template #toolbar-extra>
-        <el-button text @click="importDialogVisible = true">导入</el-button>
+        <el-button text :loading="importing" @click="importDialogVisible = true">导入</el-button>
         <el-button text @click="templateDialogVisible = true">导入模板</el-button>
         <el-button text :icon="Download" :loading="exporting" @click="exportDialogVisible = true">
           导出
@@ -714,6 +759,8 @@ onMounted(() => {
       title="导入素材"
       :fields="assetImportTemplateFields"
       :validate="validateAssetRows"
+      :loading="importing"
+      @submit="onImportSubmit"
     />
 
     <!-- 导入模板弹窗 -->

@@ -16,6 +16,7 @@ interface Props {
   title: string;
   fields: ImportTemplateField[];
   validate?: (rows: MappedImportRow[]) => ImportValidationResult;
+  loading?: boolean;
 }
 
 const props = defineProps<Props>();
@@ -24,6 +25,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean];
   parsed: [payload: CsvImportPayload];
   validated: [result: ImportValidationResult];
+  submit: [rows: MappedImportRow[]];
 }>();
 
 const visible = computed({
@@ -36,6 +38,7 @@ const rows = ref<MappedImportRow[]>([]);
 const missing = ref<string[]>([]);
 const error = ref('');
 const validation = ref<ImportValidationResult | null>(null);
+const parsing = ref(false);
 let parseVersion = 0;
 
 const reset = () => {
@@ -45,6 +48,7 @@ const reset = () => {
   missing.value = [];
   validation.value = null;
   error.value = '';
+  parsing.value = false;
 };
 
 watch(visible, (open) => {
@@ -103,6 +107,7 @@ const previewRows = computed(() => {
 const handleChange = async (file: UploadFile) => {
   reset();
   const version = parseVersion;
+  parsing.value = true;
   try {
     if (!file.raw) throw new Error('无法读取所选文件');
     const parsed = await parseCsvFile(file.raw);
@@ -124,18 +129,28 @@ const handleChange = async (file: UploadFile) => {
     if (version !== parseVersion) return;
     reset();
     error.value = err instanceof Error ? err.message : '文件解析失败';
+  } finally {
+    if (version === parseVersion) parsing.value = false;
   }
 };
 </script>
 
 <template>
-  <el-dialog v-model="visible" :title="title" width="760px" :close-on-click-modal="false">
+  <el-dialog
+    v-model="visible"
+    :title="title"
+    width="760px"
+    :close-on-click-modal="false"
+    :close-on-press-escape="!loading"
+    :show-close="!loading"
+  >
     <el-upload
       drag
       accept=".csv"
       :auto-upload="false"
       :show-file-list="false"
       :on-change="handleChange"
+      :disabled="loading"
     >
       <div class="csv-import__drop">
         <strong>点击或拖拽 CSV 文件到此处</strong>
@@ -161,6 +176,14 @@ const handleChange = async (file: UploadFile) => {
     />
 
     <div v-if="result" class="csv-import__summary">{{ summary }}</div>
+    <el-alert
+      v-if="validation"
+      class="csv-import__alert"
+      title="全部校验通过后逐条创建，单次最多 200 行，不支持整批回滚；网络超时或中断时，重试前请先核对素材是否已创建。"
+      type="warning"
+      :closable="false"
+      show-icon
+    />
 
     <el-table v-if="result" :data="previewRows" border size="small" class="csv-import__table">
       <el-table-column prop="行号" label="行号" width="70" />
@@ -170,7 +193,16 @@ const handleChange = async (file: UploadFile) => {
     </el-table>
 
     <template #footer>
-      <el-button @click="visible = false">关闭</el-button>
+      <el-button :disabled="loading" @click="visible = false">关闭</el-button>
+      <el-button
+        v-if="validate"
+        type="primary"
+        :loading="loading"
+        :disabled="parsing || !validation || validation.valid.length === 0 || validation.invalid.length > 0"
+        @click="emit('submit', rows)"
+      >
+        导入
+      </el-button>
     </template>
   </el-dialog>
 </template>

@@ -22,8 +22,8 @@ export function getAsset(id: number) {
   return http.get<DesignAsset>(`/assets/${id}`);
 }
 
-export function createAsset(data: DesignAssetPayload) {
-  return http.post<DesignAsset>('/assets', data);
+export function createAsset(data: DesignAssetPayload, config?: AxiosRequestConfig) {
+  return http.post<DesignAsset>('/assets', data, config);
 }
 
 export function updateAsset(
