@@ -6,11 +6,23 @@
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { ProTableColumn, ProTableRequest, SearchField } from './types';
+import {
+  COLUMN_CONFIG_VERSION,
+  applyColumnConfig,
+  columnKey,
+  loadColumnConfig,
+  resolveColumnDefaults,
+  resolveColumnMetas,
+  saveColumnConfig,
+  type ColumnConfig,
+  type ColumnSettingResult,
+} from './column-config';
 import type { PageResult } from '@/types';
-import { Refresh, Search } from '@element-plus/icons-vue';
+import { Refresh, Search, Setting } from '@element-plus/icons-vue';
 import { ElMessage, type TableInstance } from 'element-plus';
 import { dictOptions } from '@/constants/dict';
 import { BatchActionBar } from '@/components/BatchActionBar';
+import { ColumnSettings } from '@/components/ColumnSettings';
 import { EmptyState, type EmptyStateType } from '@/components/EmptyState';
 import { FilterChips, type FilterChipItem } from '@/components/FilterChips';
 import { BATCH_MAX } from '@/utils/batch';
@@ -56,6 +68,10 @@ interface Props {
   maxHeight?: number | string;
   /** 是否撑满父容器高度（父容器需为纵向 flex 且高度确定），默认撑满 */
   fillHeight?: boolean;
+  /** 是否启用列设置（显隐 / 列宽 / 密度 / 冻结列），默认启用 */
+  columnSettings?: boolean;
+  /** 列设置的持久化标识，默认按当前路由名区分 */
+  columnSettingsKey?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -76,6 +92,8 @@ const props = withDefaults(defineProps<Props>(), {
   emptyType: undefined,
   maxHeight: undefined,
   fillHeight: true,
+  columnSettings: true,
+  columnSettingsKey: undefined,
 });
 
 const emit = defineEmits<{
@@ -207,6 +225,42 @@ watch(
     fetchData();
   },
 );
+//#endregion
+
+// ! ----- 列设置（显隐 / 列宽 / 密度 / 冻结列） -----
+//#region
+/** 持久化标识：默认按路由名区分，不同页面互不影响 */
+const columnConfigKey = computed(
+  () => props.columnSettingsKey ?? String(route.name ?? 'default'),
+);
+/** 当前列配置（读写 localStorage） */
+const columnConfig = ref<ColumnConfig>(loadColumnConfig(columnConfigKey.value));
+/** 列设置弹窗可见性 */
+const columnSettingsVisible = ref(false);
+/** 列定义默认值，用于"恢复默认" */
+const columnDefaults = computed(() => resolveColumnDefaults(props.columns));
+/** 当前生效的列状态（含隐藏列，按显示顺序） */
+const columnMetas = computed(() => resolveColumnMetas(props.columns, columnConfig.value));
+/** 按配置渲染的列（顺序 / 显隐 / 列宽 / 冻结） */
+const resolvedColumns = computed(() => applyColumnConfig(props.columns, columnConfig.value));
+/** 表格密度（映射到 el-table 的 size：small / default / large） */
+const tableSize = computed(() => {
+  const density = columnConfig.value.density;
+  return density === 'default' ? undefined : density;
+});
+
+/** 应用列设置并持久化 */
+const handleColumnSetting = (result: ColumnSettingResult) => {
+  columnConfig.value = {
+    version: COLUMN_CONFIG_VERSION,
+    hidden: result.hidden,
+    order: result.order,
+    widths: result.widths,
+    fixed: result.fixed,
+    density: result.density,
+  };
+  saveColumnConfig(columnConfigKey.value, columnConfig.value);
+};
 //#endregion
 
 // ! ----- 初始化搜索表单 -----
@@ -581,7 +635,6 @@ defineExpose({
 
 // ! ----- 计算属性 -----
 //#region
-const visibleColumns = computed(() => props.columns.filter((c) => c.visible !== false));
 const selectedCount = computed(() => selectedRows.value.length);
 const totalPages = computed(() => (size.value > 0 ? Math.ceil(total.value / size.value) : 0));
 /** 首屏无数据时展示骨架屏，避免白屏 */
@@ -609,7 +662,7 @@ const tableHeight = computed<number | string | undefined>(() => {
 });
 
 const colKey = (col: ProTableColumn<T>, i: number) => {
-  return col.prop || col.type || col.label || `col-${i}`;
+  return columnKey(col, i);
 };
 //#endregion
 
@@ -754,6 +807,9 @@ onMounted(() => {
         >
           全选筛选结果
         </el-button>
+        <el-tooltip v-if="columnSettings" content="列设置" placement="top">
+          <el-button circle :icon="Setting" @click="columnSettingsVisible = true" />
+        </el-tooltip>
         <el-tooltip content="刷新" placement="top">
           <el-button circle :icon="Refresh" :loading="loading" @click="refresh" />
         </el-tooltip>
@@ -788,12 +844,13 @@ onMounted(() => {
         :row-key="rowKey"
         :height="tableHeight"
         :max-height="tableMaxHeight"
+        :size="tableSize"
         class="pro-table__table"
         @selection-change="handleSelectionChange"
       >
       <el-table-column v-if="selectable" type="selection" width="48" fixed="left" align="center" />
       <el-table-column
-        v-for="(col, i) in visibleColumns"
+        v-for="(col, i) in resolvedColumns"
         :key="colKey(col, i)"
         :type="col.type"
         :prop="col.prop"
@@ -844,6 +901,16 @@ onMounted(() => {
         @size-change="handleSizeChange"
       ></el-pagination>
     </div>
+
+    <!-- 列设置 -->
+    <ColumnSettings
+      v-if="columnSettings"
+      v-model="columnSettingsVisible"
+      :columns="columnMetas"
+      :defaults="columnDefaults"
+      :density="columnConfig.density"
+      @confirm="handleColumnSetting"
+    />
   </div>
 </template>
 

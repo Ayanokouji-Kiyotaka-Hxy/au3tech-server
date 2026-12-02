@@ -2,6 +2,8 @@ import type { PageResult } from '@/types';
 
 /** 列定义 */
 export interface ProTableColumn<T = Record<string, unknown>> {
+  /** 列唯一标识（列设置持久化使用），缺省时取 prop / type / label */
+  key?: string;
   /** 字段名(slot,formatter 可省略) */
   prop?: string;
   /** 列标题 */

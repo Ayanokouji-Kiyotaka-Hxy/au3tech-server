@@ -1,4 +1,5 @@
 export * from './BatchActionBar';
+export * from './ColumnSettings';
 export * from './CsvImportDialog';
 export * from './DictSelect';
 export * from './DictTag';
