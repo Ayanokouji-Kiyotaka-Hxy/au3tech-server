@@ -1,0 +1,104 @@
+// 日间（淡色为主）
+:root,
+html[data-theme='light'] {
+  // 品牌色（柔和蓝）
+  --color-primary: #4a90e2;
+  --color-primary-hover: #6fa8ea;
+  --color-primary-active: #3a7bc8;
+  --color-primary-light: #e8f2fc;
+
+  // 语义色
+  --color-success: #52c41a;
+  --color-warning: #faad14;
+  --color-danger: #ff4d4f;
+  --color-info: #8c8c8c;
+
+  // 文本
+  --color-text-primary: #1f2937;
+  --color-text-regular: #4b5563;
+  --color-text-secondary: #6b7280;
+  --color-text-placeholder: #9ca3af;
+  --color-text-disabled: #d1d5db;
+
+  // 背景：页面用柔和中性灰，容器用微白而非纯白，避免整屏大面积高亮
+  --color-bg-page: #eceff3;
+  --color-bg-container: #fcfcfd;
+  --color-bg-elevated: #ffffff;
+  --color-bg-hover: #f1f4f7;
+  --color-bg-mask: rgba(0, 0, 0, 0.45);
+
+  // 边框：底色变深后略加强，保持层次不被灰底吞掉
+  --color-border: #e1e5eb;
+  --color-border-light: #ebeff4;
+  --color-border-dark: #ccd3dc;
+
+  // 侧边栏（日间接近容器色的淡色）
+  --sidebar-bg: #fafbfc;
+  --sidebar-text: #4b5563;
+  --sidebar-text-active: #4a90e2;
+  --sidebar-bg-active: #e8f2fc;
+  --sidebar-border: #e4e8ee;
+
+  // 顶部导航
+  --navbar-bg: #fafbfc;
+  --navbar-border: #e4e8ee;
+
+  // 登录页渐变
+  --login-gradient: linear-gradient(135deg, #e6f0fa 0%, #eceff3 50%, #e6eaf0 100%);
+
+  // 阴影：稍微加强，靠投影而非亮度差区分卡片，减少“亮白刺眼”
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-md: 0 4px 12px rgba(16, 24, 40, 0.08);
+  --shadow-lg: 0 12px 32px rgba(16, 24, 40, 0.12);
+}
+
+// 夜间
+html[data-theme='dark'] {
+  --color-primary: #5b9fe6;
+  --color-primary-hover: #7db3ec;
+  --color-primary-active: #4a8bce;
+  --color-primary-light: #1e3a5f;
+
+  --color-success: #73d13d;
+  --color-warning: #ffc53d;
+  --color-danger: #ff7875;
+  --color-info: #a6a6a6;
+
+  --color-text-primary: #e5e7eb;
+  --color-text-regular: #d1d5db;
+  --color-text-secondary: #9ca3af;
+  --color-text-placeholder: #6b7280;
+  --color-text-disabled: #4b5563;
+
+  --color-bg-page: #1a1f2e;
+  --color-bg-container: #232936;
+  --color-bg-elevated: #2a3140;
+  --color-bg-hover: #2f3646;
+  --color-bg-mask: rgba(0, 0, 0, 0.65);
+
+  --color-border: #374151;
+  --color-border-light: #2a3140;
+  --color-border-dark: #4b5563;
+
+  --sidebar-bg: #232936;
+  --sidebar-text: #b7bdc7;
+  --sidebar-text-active: #7db3ec;
+  --sidebar-bg-active: #1e3a5f;
+  --sidebar-border: #374151;
+
+  --navbar-bg: #232936;
+  --navbar-border: #374151;
+
+  --login-gradient: linear-gradient(135deg, #1a1f2e 0%, #232936 50%, #2a3140 100%);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+:root,
+html[data-theme='light'],
+html[data-theme='dark'] {
+  --sidebar-w: 220px;
+  --sidebar-w-collapsed: 64px;
+}
