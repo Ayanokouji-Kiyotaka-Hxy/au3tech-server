@@ -16,7 +16,7 @@ type UserStore interface {
 	CreateUser(ctx context.Context, u *model.User) error
 	GetUserByID(ctx context.Context, id int) (*model.User, error)
 	GetUserByEmail(ctx context.Context, email string) (*model.User, error)
-	ListUsers(ctx context.Context, keyword string, page, size int) ([]model.User, int, error)
+	ListUsers(ctx context.Context, keyword string, page, size int, sortBy, sortOrder string) ([]model.User, int, error)
 	UpdateUser(ctx context.Context, u *model.User) error
 	UpdateUserPassword(ctx context.Context, id int, hashedPassword string) error
 	DeleteUser(ctx context.Context, id int) (bool, error)
@@ -24,6 +24,16 @@ type UserStore interface {
 
 // 确保 MySQLStore 实现了 Store 接口
 var _ UserStore = (*MySQLStore)(nil)
+
+// userSortableColumns 用户列表可排序字段白名单（前端字段名 -> SQL 排序表达式）
+var userSortableColumns = map[string]string{
+	"id":        "id",
+	"name":      "LOWER(CONVERT(name USING gbk))",
+	"email":     "email",
+	"role":      "role",
+	"createdAt": "created_at",
+	"updatedAt": "updated_at",
+}
 
 // * 创建用户
 func (s *MySQLStore) CreateUser(ctx context.Context, u *model.User) error {
@@ -79,7 +89,7 @@ func (s *MySQLStore) GetUserByEmail(ctx context.Context, email string) (*model.U
 }
 
 // * 获取用户列表
-func (s *MySQLStore) ListUsers(ctx context.Context, keyword string, page, size int) ([]model.User, int, error) {
+func (s *MySQLStore) ListUsers(ctx context.Context, keyword string, page, size int, sortBy, sortOrder string) ([]model.User, int, error) {
 	db := s.gormDB.WithContext(ctx).Model(&model.User{})
 
 	// 模糊搜索：匹配姓名或邮箱
@@ -96,8 +106,9 @@ func (s *MySQLStore) ListUsers(ctx context.Context, keyword string, page, size i
 	// 查分页数据
 	var users []model.User
 	offset := (page - 1) * size
+	orderBy := resolveOrderBy(sortBy, sortOrder, userSortableColumns, "id", "id DESC")
 	// 注意：因为 model.User 里的 Password 字段加了 json:"-"，所以即使查出来也不会泄露给前端
-	err := db.Order("id DESC").Limit(size).Offset(offset).Find(&users).Error
+	err := db.Order(orderBy).Limit(size).Offset(offset).Find(&users).Error
 	if err != nil {
 		return nil, 0, err
 	}

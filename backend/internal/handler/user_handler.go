@@ -134,8 +134,10 @@ func (h *UserHandler) listUsers(w http.ResponseWriter, r *http.Request) {
 	keyword := q.Get("keyword")
 	page, _ := strconv.Atoi(q.Get("page"))
 	size, _ := strconv.Atoi(q.Get("size"))
+	sortBy := q.Get("sortBy")
+	sortOrder := q.Get("sortOrder")
 
-	users, total, err := h.svc.ListUsers(r.Context(), keyword, page, size)
+	users, total, err := h.svc.ListUsers(r.Context(), keyword, page, size, sortBy, sortOrder)
 	if err != nil {
 		slog.Error("failed to list users", "error", err)
 		response.Error(w, http.StatusInternalServerError, "interval error")

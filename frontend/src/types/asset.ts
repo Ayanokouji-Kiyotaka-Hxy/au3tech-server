@@ -82,4 +82,8 @@ export interface AssetQuery extends PageQuery {
   searchFields?: 'name' | 'tag' | 'name,tag';
   /** 按 locale 动态填充 name */
   locale?: string;
+  /** 服务端排序字段（后端白名单校验） */
+  sortBy?: string;
+  /** 服务端排序方向 */
+  sortOrder?: 'asc' | 'desc';
 }

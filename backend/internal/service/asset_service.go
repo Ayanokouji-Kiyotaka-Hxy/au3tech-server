@@ -98,7 +98,7 @@ func (s *AssetService) CreateAsset(ctx context.Context, asset *model.DesignAsset
 }
 
 // * 获取素材列表
-func (s *AssetService) ListAssets(ctx context.Context, tagIDs []int, assetType, keyword, locale, tagMatch, searchFields string, page, size int) ([]model.DesignAsset, int, error) {
+func (s *AssetService) ListAssets(ctx context.Context, tagIDs []int, assetType, keyword, locale, tagMatch, searchFields string, page, size int, sortBy, sortOrder string) ([]model.DesignAsset, int, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -110,7 +110,7 @@ func (s *AssetService) ListAssets(ctx context.Context, tagIDs []int, assetType, 
 	}
 	searchFields = normalizeSearchFields(searchFields)
 
-	return s.store.ListAssets(ctx, tagIDs, assetType, keyword, locale, tagMatch, searchFields, page, size)
+	return s.store.ListAssets(ctx, tagIDs, assetType, keyword, locale, tagMatch, searchFields, page, size, sortBy, sortOrder)
 }
 
 // normalizeSearchFields 归一化 keyword 匹配范围：只接受 name / tag / name,tag，非法值回退为 name

@@ -20,7 +20,7 @@ type MaterialStore interface {
 	CreateMaterial(ctx context.Context, m *model.Material) error
 	UpdateMaterial(ctx context.Context, m *model.Material) error
 	DeleteMaterial(ctx context.Context, id int) (bool, error)
-	ListMaterials(ctx context.Context, categoryID int, keyword, locale string, page, size int) ([]model.Material, int, error)
+	ListMaterials(ctx context.Context, categoryID int, keyword, locale string, page, size int, sortBy, sortOrder string) ([]model.Material, int, error)
 	GetMaterialDetail(ctx context.Context, id int, locale string) (*model.Material, error)
 
 	// 工艺
@@ -31,6 +31,15 @@ type MaterialStore interface {
 }
 
 var _ MaterialStore = (*MySQLStore)(nil)
+
+// materialSortableColumns 材料列表可排序字段白名单（前端字段名 -> SQL 排序表达式）
+var materialSortableColumns = map[string]string{
+	"name":        "LOWER(CONVERT(m.name USING gbk))",
+	"brand":       "m.brand",
+	"thicknessMm": "m.thickness_mm",
+	"createdAt":   "m.created_at",
+	"updatedAt":   "m.updated_at",
+}
 
 // ! ----- 材料 -----
 
@@ -222,7 +231,7 @@ func (s *MySQLStore) DeleteMaterial(ctx context.Context, id int) (bool, error) {
 }
 
 // * 获取材料列表
-func (s *MySQLStore) ListMaterials(ctx context.Context, categoryID int, keyword, locale string, page, size int) ([]model.Material, int, error) {
+func (s *MySQLStore) ListMaterials(ctx context.Context, categoryID int, keyword, locale string, page, size int, sortBy, sortOrder string) ([]model.Material, int, error) {
 	var whereClauses []string
 	var args []interface{}
 
@@ -249,6 +258,7 @@ func (s *MySQLStore) ListMaterials(ctx context.Context, categoryID int, keyword,
 
 	// 查询列表
 	offset := (page - 1) * size
+	orderBy := resolveOrderBy(sortBy, sortOrder, materialSortableColumns, "m.id", "m.id DESC")
 	listQuery := `
 		SELECT 
 			m.id, m.stable_material_id, m.category_id, m.source, m.brand, m.thickness_mm,
@@ -258,7 +268,7 @@ func (s *MySQLStore) ListMaterials(ctx context.Context, categoryID int, keyword,
 		FROM materials m
 		LEFT JOIN material_material_features mf ON m.id = mf.material_id` + whereSQL + `
 		GROUP BY m.id
-		ORDER BY m.id DESC
+		ORDER BY ` + orderBy + `
 		LIMIT ? OFFSET ?
 	`
 

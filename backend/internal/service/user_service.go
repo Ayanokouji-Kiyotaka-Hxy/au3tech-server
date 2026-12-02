@@ -101,14 +101,14 @@ func (s *UserService) ChangeOwnPassword(ctx context.Context, userID int, req *mo
 }
 
 // * 获取用户列表
-func (s *UserService) ListUsers(ctx context.Context, keyword string, page, size int) ([]model.User, int, error) {
+func (s *UserService) ListUsers(ctx context.Context, keyword string, page, size int, sortBy, sortOrder string) ([]model.User, int, error) {
 	if page < 1 {
 		page = 1
 	}
 	if size < 1 || size > 100 {
 		size = 10
 	}
-	return s.store.ListUsers(ctx, keyword, page, size)
+	return s.store.ListUsers(ctx, keyword, page, size, sortBy, sortOrder)
 }
 
 // * 创建用户

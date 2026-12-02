@@ -38,7 +38,7 @@ const listExportRef = useTemplateRef('listExportRef');
 const columns: ProTableColumn<MaterialFeature>[] = [
   { type: 'index', label: '#', width: 40, align: 'center' },
   { prop: 'iconUrl', label: '图标', width: 80, align: 'center', slot: 'icon' },
-  { prop: 'content', label: '内容', minWidth: 200, showOverflowTooltip: true },
+  { prop: 'content', label: '内容', minWidth: 200, showOverflowTooltip: true, sortable: 'custom' },
   { prop: 'description', label: '描述', minWidth: 200, slot: 'description' },
   {
     prop: 'detailUrl',
@@ -48,8 +48,20 @@ const columns: ProTableColumn<MaterialFeature>[] = [
     slot: 'detailUrl',
   },
   { prop: 'locale', label: '国际化', width: 160, slot: 'locale' },
-  { prop: 'createdAt', label: '创建时间', width: 150, formatter: (r) => formatTime(r.createdAt) },
-  { prop: 'updatedAt', label: '更新时间', width: 150, formatter: (r) => formatTime(r.updatedAt) },
+  {
+    prop: 'createdAt',
+    label: '创建时间',
+    width: 150,
+    formatter: (r) => formatTime(r.createdAt),
+    sortable: 'custom',
+  },
+  {
+    prop: 'updatedAt',
+    label: '更新时间',
+    width: 150,
+    formatter: (r) => formatTime(r.updatedAt),
+    sortable: 'custom',
+  },
   { label: '操作', width: 200, fixed: 'right', align: 'center', slot: 'actions' },
 ];
 

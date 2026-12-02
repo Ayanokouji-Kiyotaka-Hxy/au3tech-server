@@ -35,4 +35,8 @@ export interface ResetPasswordPayload {
 /** 用户列表查询 */
 export interface UserQuery extends PageQuery {
   keyword?: string;
+  /** 服务端排序字段（后端白名单校验） */
+  sortBy?: string;
+  /** 服务端排序方向 */
+  sortOrder?: 'asc' | 'desc';
 }

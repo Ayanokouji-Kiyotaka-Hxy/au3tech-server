@@ -124,13 +124,20 @@ const featureTagItems = (row: Material): TagListItem[] =>
 
 const columns: ProTableColumn<Material>[] = [
   { type: 'index', label: '#', width: 40, align: 'center' },
-  { prop: 'name', label: '材料名称', minWidth: 150, showOverflowTooltip: true },
-  { prop: 'brand', label: '品牌', width: 80, showOverflowTooltip: true },
+  {
+    prop: 'name',
+    label: '材料名称',
+    minWidth: 150,
+    showOverflowTooltip: true,
+    sortable: 'custom',
+  },
+  { prop: 'brand', label: '品牌', width: 80, showOverflowTooltip: true, sortable: 'custom' },
   {
     prop: 'thicknessMm',
     label: '厚度',
     width: 80,
     formatter: (r) => (r.thicknessMm != null ? `${r.thicknessMm} mm` : '—'),
+    sortable: 'custom',
   },
   {
     prop: 'categoryId',
@@ -152,12 +159,14 @@ const columns: ProTableColumn<Material>[] = [
     label: '创建时间',
     width: 150,
     formatter: (r) => formatTime(r.createdAt),
+    sortable: 'custom',
   },
   {
     prop: 'updatedAt',
     label: '更新时间',
     width: 150,
     formatter: (r) => formatTime(r.updatedAt),
+    sortable: 'custom',
   },
   { label: '操作', width: 300, fixed: 'right', align: 'center', slot: 'actions' },
 ];

@@ -74,13 +74,25 @@ const proTableRef = useTemplateRef('proTableRef');
 const columns: ProTableColumn<DesignAsset>[] = [
   { type: 'index', label: '#', width: 40, align: 'center' },
   { prop: 'thumbnail', label: '缩略图', width: 90, align: 'center', slot: 'thumbnail' },
-  { prop: 'name', label: '名称', minWidth: 180, showOverflowTooltip: true },
-  { prop: 'type', label: '类型', width: 100, slot: 'type' },
-  { prop: 'size', label: '大小', width: 100, formatter: (r) => formatSize(r.size) },
+  { prop: 'name', label: '名称', minWidth: 180, showOverflowTooltip: true, sortable: 'custom' },
+  { prop: 'type', label: '类型', width: 100, slot: 'type', sortable: 'custom' },
+  { prop: 'size', label: '大小', width: 100, formatter: (r) => formatSize(r.size), sortable: 'custom' },
   { prop: 'tagIds', label: '标签', minWidth: 200, slot: 'tags' },
   { prop: 'locale', label: '国际化', width: 160, slot: 'locale' },
-  { prop: 'createdAt', label: '创建时间', width: 150, formatter: (r) => formatTime(r.createdAt) },
-  { prop: 'updatedAt', label: '更新时间', width: 150, formatter: (r) => formatTime(r.updatedAt) },
+  {
+    prop: 'createdAt',
+    label: '创建时间',
+    width: 150,
+    formatter: (r) => formatTime(r.createdAt),
+    sortable: 'custom',
+  },
+  {
+    prop: 'updatedAt',
+    label: '更新时间',
+    width: 150,
+    formatter: (r) => formatTime(r.updatedAt),
+    sortable: 'custom',
+  },
   { label: '操作', width: 200, fixed: 'right', align: 'center', slot: 'actions' },
 ];
 

@@ -23,14 +23,14 @@ func NewFeatureService(s store.FeatureStore) *FeatureService {
 }
 
 // * 获取特性列表
-func (s *FeatureService) ListFeatures(ctx context.Context, keyword string, locale string, page, size int) ([]model.MaterialFeature, int, error) {
+func (s *FeatureService) ListFeatures(ctx context.Context, keyword string, locale string, page, size int, sortBy, sortOrder string) ([]model.MaterialFeature, int, error) {
 	if page < 1 {
 		page = 1
 	}
 	if size < 1 || size > 100 {
 		size = 100
 	}
-	return s.store.ListFeatures(ctx, keyword, locale, page, size)
+	return s.store.ListFeatures(ctx, keyword, locale, page, size, sortBy, sortOrder)
 }
 
 // * 获取特性详情
@@ -150,7 +150,7 @@ func (s *MaterialService) DeleteMaterial(ctx context.Context, id int) error {
 }
 
 // * 获取材料列表
-func (s *MaterialService) ListMaterials(ctx context.Context, categoryID int, keyword, locale string, page, size int) ([]model.Material, int, error) {
+func (s *MaterialService) ListMaterials(ctx context.Context, categoryID int, keyword, locale string, page, size int, sortBy, sortOrder string) ([]model.Material, int, error) {
 	if locale == "" {
 		locale = "zh"
 	}
@@ -160,7 +160,7 @@ func (s *MaterialService) ListMaterials(ctx context.Context, categoryID int, key
 	if size < 1 || size > 100 {
 		size = 10
 	}
-	return s.store.ListMaterials(ctx, categoryID, keyword, locale, page, size)
+	return s.store.ListMaterials(ctx, categoryID, keyword, locale, page, size, sortBy, sortOrder)
 }
 
 // * 获取材料详情

@@ -191,8 +191,10 @@ func (h *MaterialHandler) listFeatures(w http.ResponseWriter, r *http.Request) {
 	locale := q.Get("locale") // 解析 locale 参数
 	page, _ := strconv.Atoi(q.Get("page"))
 	size, _ := strconv.Atoi(q.Get("size"))
+	sortBy := q.Get("sortBy")
+	sortOrder := q.Get("sortOrder")
 
-	features, total, err := h.featureSvc.ListFeatures(r.Context(), keyword, locale, page, size)
+	features, total, err := h.featureSvc.ListFeatures(r.Context(), keyword, locale, page, size, sortBy, sortOrder)
 	if err != nil {
 		slog.Error("failed to list features", "error", err)
 		response.Error(w, http.StatusInternalServerError, "internal error")
@@ -416,8 +418,10 @@ func (h *MaterialHandler) listMaterials(w http.ResponseWriter, r *http.Request) 
 	locale := q.Get("locale")
 	page, _ := strconv.Atoi(q.Get("page"))
 	size, _ := strconv.Atoi(q.Get("size"))
+	sortBy := q.Get("sortBy")
+	sortOrder := q.Get("sortOrder")
 
-	materials, total, err := h.materialSvc.ListMaterials(r.Context(), categoryID, keyword, locale, page, size)
+	materials, total, err := h.materialSvc.ListMaterials(r.Context(), categoryID, keyword, locale, page, size, sortBy, sortOrder)
 	if err != nil {
 		slog.Error("failed to list materials", "error", err)
 		response.Error(w, http.StatusInternalServerError, "internal server error")

@@ -20,7 +20,7 @@ type AssetStore interface {
 
 	// * 素材
 	CreateAsset(ctx context.Context, asset *model.DesignAsset) error
-	ListAssets(ctx context.Context, tagIDs []int, assetType, keyword, locale, tagMatch, searchFields string, page, size int) ([]model.DesignAsset, int, error)
+	ListAssets(ctx context.Context, tagIDs []int, assetType, keyword, locale, tagMatch, searchFields string, page, size int, sortBy, sortOrder string) ([]model.DesignAsset, int, error)
 	GetAssetByID(ctx context.Context, id int, locale string) (*model.DesignAsset, error)
 	DeleteAsset(ctx context.Context, id int) (bool, error)
 	UpdateAsset(ctx context.Context, asset *model.DesignAsset) error
@@ -28,6 +28,15 @@ type AssetStore interface {
 
 // 确保 MySQLStore 实现了 AssetStore
 var _ AssetStore = (*MySQLStore)(nil)
+
+// assetSortableColumns 素材列表可排序字段白名单（前端字段名 -> SQL 排序表达式）
+var assetSortableColumns = map[string]string{
+	"name":      "LOWER(CONVERT(name USING gbk))",
+	"type":      "type",
+	"size":      "size",
+	"createdAt": "created_at",
+	"updatedAt": "updated_at",
+}
 
 // ! ----- 标签相关 -----
 
@@ -318,7 +327,7 @@ func (s *MySQLStore) CreateAsset(ctx context.Context, asset *model.DesignAsset) 
 }
 
 // * 获取素材列表
-func (s *MySQLStore) ListAssets(ctx context.Context, tagIDs []int, assetType, keyword, locale, tagMatch, searchFields string, page, size int) ([]model.DesignAsset, int, error) {
+func (s *MySQLStore) ListAssets(ctx context.Context, tagIDs []int, assetType, keyword, locale, tagMatch, searchFields string, page, size int, sortBy, sortOrder string) ([]model.DesignAsset, int, error) {
 	db := s.gormDB.WithContext(ctx).Model(&model.DesignAsset{})
 
 	// 构建基础过滤条件
@@ -401,7 +410,8 @@ func (s *MySQLStore) ListAssets(ctx context.Context, tagIDs []int, assetType, ke
 	// 查询当前页数据
 	var assets []model.DesignAsset
 	offset := (page - 1) * size
-	if err := db.Order("LOWER(CONVERT(name USING gbk)) ASC, id DESC").Limit(size).Offset(offset).Find(&assets).Error; err != nil {
+	orderBy := resolveOrderBy(sortBy, sortOrder, assetSortableColumns, "id", "LOWER(CONVERT(name USING gbk)) ASC, id DESC")
+	if err := db.Order(orderBy).Limit(size).Offset(offset).Find(&assets).Error; err != nil {
 		return nil, 0, err
 	}
 

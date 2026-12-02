@@ -9,7 +9,7 @@ import (
 )
 
 type FeatureStore interface {
-	ListFeatures(ctx context.Context, keyword, locale string, page, size int) ([]model.MaterialFeature, int, error)
+	ListFeatures(ctx context.Context, keyword, locale string, page, size int, sortBy, sortOrder string) ([]model.MaterialFeature, int, error)
 	GetFeatureByID(ctx context.Context, featureID int, locale string) (*model.MaterialFeature, error)
 	CreateFeature(ctx context.Context, feature *model.MaterialFeature) error
 	UpdateFeature(ctx context.Context, feature *model.MaterialFeature) error
@@ -19,8 +19,16 @@ type FeatureStore interface {
 
 var _ FeatureStore = (*MySQLStore)(nil)
 
+// featureSortableColumns 特性列表可排序字段白名单（前端字段名 -> SQL 排序表达式）
+var featureSortableColumns = map[string]string{
+	"content":   "LOWER(CONVERT(content USING gbk))",
+	"sortOrder": "sort_order",
+	"createdAt": "created_at",
+	"updatedAt": "updated_at",
+}
+
 // * 获取特性列表
-func (s *MySQLStore) ListFeatures(ctx context.Context, keyword, locale string, page, size int) ([]model.MaterialFeature, int, error) {
+func (s *MySQLStore) ListFeatures(ctx context.Context, keyword, locale string, page, size int, sortBy, sortOrder string) ([]model.MaterialFeature, int, error) {
 	db := s.gormDB.WithContext(ctx).Model(&model.MaterialFeature{})
 	if keyword != "" {
 		db = db.Where("content LIKE ?", "%"+keyword+"%")
@@ -34,7 +42,8 @@ func (s *MySQLStore) ListFeatures(ctx context.Context, keyword, locale string, p
 	var features []model.MaterialFeature
 	offset := (page - 1) * size
 	// 默认按 sort_order 升序
-	if err := db.Order("sort_order ASC, id ASC").Limit(size).Offset(offset).Find(&features).Error; err != nil {
+	orderBy := resolveOrderBy(sortBy, sortOrder, featureSortableColumns, "id", "sort_order ASC, id ASC")
+	if err := db.Order(orderBy).Limit(size).Offset(offset).Find(&features).Error; err != nil {
 		return nil, 0, err
 	}
 

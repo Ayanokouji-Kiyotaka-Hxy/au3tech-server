@@ -132,6 +132,12 @@ const size = ref(props.defaultPageSize);
 const searchForm = ref<Record<string, unknown>>({});
 /** 已提交的搜索条件快照，用于展示筛选条件 chip */
 const appliedSearchForm = ref<Record<string, unknown>>({});
+/** 服务端排序字段（列 prop），仅对 sortable='custom' 的列生效 */
+const sortBy = ref('');
+/** 服务端排序方向：asc / desc，空表示未排序 */
+const sortOrder = ref<'asc' | 'desc' | ''>('');
+/** 由代码触发表格排序时，忽略随之而来的 sort-change 事件 */
+let ignoreSortChange = 0;
 const selectedRows = ref<T[]>([]) as import('vue').Ref<T[]>;
 const selectedMap = shallowRef<Map<string, T>>(new Map());
 const selectedPositions = new Map<string, number>();
@@ -186,6 +192,11 @@ const buildUrlQuery = (): Record<string, string | undefined> => {
   if (size.value !== props.defaultPageSize) next.size = String(size.value);
   else delete next.size;
 
+  if (sortBy.value) next.sortBy = sortBy.value;
+  else delete next.sortBy;
+  if (sortOrder.value) next.sortOrder = sortOrder.value;
+  else delete next.sortOrder;
+
   for (const f of props.searchFields) {
     const encoded = encodeQueryValue(f, searchForm.value[f.prop]);
     if (encoded === undefined) delete next[f.prop];
@@ -202,9 +213,13 @@ const isRelevantQuerySame = (
     if (v === undefined || v === null) return undefined;
     return Array.isArray(v) ? v.map(String).join(',') : String(v);
   };
-  return ['page', 'size', ...props.searchFields.map((f) => f.prop)].every(
-    (key) => normalize(source[key]) === normalize(target[key]),
-  );
+  return [
+    'page',
+    'size',
+    'sortBy',
+    'sortOrder',
+    ...props.searchFields.map((f) => f.prop),
+  ].every((key) => normalize(source[key]) === normalize(target[key]));
 };
 
 const syncUrlState = () => {
@@ -225,6 +240,70 @@ watch(
     fetchData();
   },
 );
+//#endregion
+
+// ! ----- 服务端排序 -----
+//#region
+/** 表格初始排序（URL 恢复时生效；el-table 的 default-sort 仅在挂载时应用一次） */
+const tableDefaultSort = computed(() => ({
+  prop: sortBy.value,
+  order: sortOrder.value === 'desc' ? 'descending' : sortOrder.value === 'asc' ? 'ascending' : '',
+}));
+
+/** 从 URL 还原排序状态 */
+const applySortState = (source: QuerySource) => {
+  const rawBy = source.sortBy;
+  const rawOrder = String(source.sortOrder ?? '').toLowerCase();
+  const by = typeof rawBy === 'string' ? rawBy.trim() : '';
+  const order = rawOrder === 'asc' || rawOrder === 'desc' ? rawOrder : '';
+
+  sortBy.value = by && order ? by : '';
+  sortOrder.value = by && order ? (order as 'asc' | 'desc') : '';
+};
+
+/** 把排序状态同步到表头（浏览器前进后退时使用） */
+const applyTableSort = () => {
+  const table = tableRef.value;
+  if (!table) return;
+
+  ignoreSortChange++;
+  try {
+    if (sortBy.value && sortOrder.value) {
+      table.sort(sortBy.value, sortOrder.value === 'desc' ? 'descending' : 'ascending');
+    } else {
+      table.clearSort();
+    }
+  } finally {
+    void nextTick(() => {
+      ignoreSortChange = Math.max(0, ignoreSortChange - 1);
+    });
+  }
+};
+
+/**
+ * 表头排序变化：仅处理 sortable='custom' 的列（服务端排序），
+ * 本地排序（sortable=true）由 el-table 自行完成，不触发请求。
+ */
+const handleSortChange = (payload: { prop?: string | null; order?: string | null }) => {
+  if (ignoreSortChange > 0) return;
+
+  const prop = payload.prop ?? '';
+  const order = payload.order ?? '';
+  const column = resolvedColumns.value.find((col) => col.prop === prop);
+  if (!column || column.sortable !== 'custom') return;
+
+  if (!prop || !order) {
+    sortBy.value = '';
+    sortOrder.value = '';
+  } else {
+    sortBy.value = prop;
+    sortOrder.value = order === 'descending' ? 'desc' : 'asc';
+  }
+
+  page.value = 1;
+  clearSelection();
+  fetchData();
+};
 //#endregion
 
 // ! ----- 列设置（显隐 / 列宽 / 密度 / 冻结列） -----
@@ -281,6 +360,8 @@ const applyUrlState = (source: QuerySource) => {
   page.value = Number.isInteger(n) && n > 0 ? n : 1;
   const s = Number(source.size);
   size.value = Math.min(Number.isInteger(s) && s > 0 ? s : props.defaultPageSize, 100);
+  applySortState(source);
+  applyTableSort();
   clearSelection();
 };
 //#endregion
@@ -289,12 +370,18 @@ const applyUrlState = (source: QuerySource) => {
 //#region
 let requestSeq = 0;
 const buildRequestParams = (targetPage: number, targetSize: number) => {
-  const raw = {
+  const raw: Record<string, unknown> = {
     ...props.initialQuery,
     ...searchForm.value,
     page: targetPage,
     size: targetSize,
   };
+
+  // 服务端排序参数：仅在用户主动排序后下发，未排序时沿用后端默认顺序
+  if (sortBy.value) {
+    raw.sortBy = sortBy.value;
+    raw.sortOrder = sortOrder.value || 'asc';
+  }
 
   return Object.fromEntries(
     Object.entries(raw).filter(([, v]) => {
@@ -580,6 +667,12 @@ const setRowLoading = (key: string | number, value: boolean) => {
 
 const isRowLoading = (key: string | number) => rowLoadingMap.value.get(String(key)) === true;
 
+/** 当前服务端排序状态 */
+const getSort = (): { sortBy: string; sortOrder: 'asc' | 'desc' | '' } => ({
+  sortBy: sortBy.value,
+  sortOrder: sortOrder.value,
+});
+
 const fetchAllRows = async (action: string) => {
   if (total.value === 0) return [];
 
@@ -630,6 +723,7 @@ defineExpose({
   selectAllFiltered,
   setRowLoading,
   isRowLoading,
+  getSort,
 });
 //#endregion
 
@@ -845,8 +939,10 @@ onMounted(() => {
         :height="tableHeight"
         :max-height="tableMaxHeight"
         :size="tableSize"
+        :default-sort="tableDefaultSort"
         class="pro-table__table"
         @selection-change="handleSelectionChange"
+        @sort-change="handleSortChange"
       >
       <el-table-column v-if="selectable" type="selection" width="48" fixed="left" align="center" />
       <el-table-column

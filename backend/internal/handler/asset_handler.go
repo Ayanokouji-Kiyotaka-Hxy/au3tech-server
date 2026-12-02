@@ -209,8 +209,10 @@ func (h *AssetHandler) listAssets(w http.ResponseWriter, r *http.Request) {
 	locale := q.Get("locale")
 	tagMatch := q.Get("tagMatch")
 	searchFields := q.Get("searchFields")
+	sortBy := q.Get("sortBy")
+	sortOrder := q.Get("sortOrder")
 
-	assets, total, err := h.svc.ListAssets(r.Context(), tagIDs, assetType, keyword, locale, tagMatch, searchFields, page, size)
+	assets, total, err := h.svc.ListAssets(r.Context(), tagIDs, assetType, keyword, locale, tagMatch, searchFields, page, size, sortBy, sortOrder)
 	if err != nil {
 		slog.Error("failed to list assets", "error", err)
 		response.Error(w, http.StatusInternalServerError, "internal error")

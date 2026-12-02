@@ -130,6 +130,10 @@ export interface MaterialQuery extends PageQuery {
   categoryId?: number;
   keyword?: string;
   locale?: string;
+  /** 服务端排序字段（后端白名单校验） */
+  sortBy?: string;
+  /** 服务端排序方向 */
+  sortOrder?: 'asc' | 'desc';
 }
 
 /** 分类树查询 */
@@ -141,4 +145,8 @@ export interface CategoryTreeQuery {
 export interface FeatureQuery extends PageQuery {
   keyword?: string;
   locale?: string;
+  /** 服务端排序字段（后端白名单校验） */
+  sortBy?: string;
+  /** 服务端排序方向 */
+  sortOrder?: 'asc' | 'desc';
 }

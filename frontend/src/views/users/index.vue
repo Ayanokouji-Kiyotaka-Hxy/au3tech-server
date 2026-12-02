@@ -28,21 +28,23 @@ const listExportRef = useTemplateRef('listExportRef');
 
 const columns: ProTableColumn<AdminUser>[] = [
   // { type: 'index', label: '#', width: 60, align: 'center' },
-  { prop: 'id', label: 'ID', width: 70, align: 'center' },
-  { prop: 'name', label: '姓名', minWidth: 140, showOverflowTooltip: true },
-  { prop: 'email', label: '邮箱', minWidth: 200, showOverflowTooltip: true },
-  { prop: 'role', label: '角色', width: 110, align: 'center', slot: 'role' },
+  { prop: 'id', label: 'ID', width: 70, align: 'center', sortable: 'custom' },
+  { prop: 'name', label: '姓名', minWidth: 140, showOverflowTooltip: true, sortable: 'custom' },
+  { prop: 'email', label: '邮箱', minWidth: 200, showOverflowTooltip: true, sortable: 'custom' },
+  { prop: 'role', label: '角色', width: 110, align: 'center', slot: 'role', sortable: 'custom' },
   {
     prop: 'createdAt',
     label: '创建时间',
     width: 150,
     formatter: (r) => formatTime(r.createdAt),
+    sortable: 'custom',
   },
   {
     prop: 'updatedAt',
     label: '更新时间',
     width: 150,
     formatter: (r) => formatTime(r.updatedAt),
+    sortable: 'custom',
   },
   { label: '操作', width: 200, fixed: 'right', align: 'center', slot: 'actions' },
 ];
