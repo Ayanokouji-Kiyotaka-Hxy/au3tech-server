@@ -18,17 +18,16 @@ export interface DeleteReferenceConfirmOptions {
   ownerLabel?: string;
 }
 
-const text = (value: string, style: string) => h('div', { style }, value);
-
 const sampleList = (samples: ReferenceSample[]): VNode =>
   h(
     'ul',
-    {
-      style:
-        'margin:4px 0 8px;padding-left:20px;max-height:180px;overflow:auto;color:#606266;font-size:13px;line-height:1.7;',
-    },
+    { class: 'delete-reference__samples' },
     samples.map((sample) =>
-      h('li', null, sample.note ? `${sample.name}（${sample.note}）` : sample.name),
+      h('li', { class: 'delete-reference__sample' }, [
+        h('span', { class: 'delete-reference__sample-dot', 'aria-hidden': 'true' }),
+        h('span', { class: 'delete-reference__sample-name' }, sample.name),
+        sample.note ? h('span', { class: 'delete-reference__sample-note' }, sample.note) : null,
+      ]),
     ),
   );
 
@@ -37,48 +36,75 @@ const buildDeleteMessage = (
   info: DeleteReferenceInfo,
   options: DeleteReferenceConfirmOptions,
 ): VNode => {
-  const blocks: VNode[] = [];
-
-  blocks.push(
-    text(
-      `确认删除${options.entity}「${options.name}」？`,
-      'font-size:14px;font-weight:600;margin-bottom:10px;',
-    ),
-  );
+  const referenceLabel = options.refLabel ?? '对象';
+  const children: VNode[] = [
+    h('div', { class: 'delete-reference__lead' }, [
+      h('span', null, `确认删除${options.entity}`),
+      h('strong', { class: 'delete-reference__entity' }, options.name),
+      h('span', null, '？'),
+    ]),
+  ];
 
   if (info.owners && info.owners.length > 0) {
-    blocks.push(
-      text(
-        `所属${options.ownerLabel ?? '对象'}：${info.owners.map((owner) => owner.name).join('、')}`,
-        'color:#909399;font-size:13px;margin-bottom:8px;',
-      ),
+    children.push(
+      h('div', { class: 'delete-reference__meta' }, [
+        h('span', { class: 'delete-reference__meta-label' }, `所属${options.ownerLabel ?? '对象'}`),
+        h(
+          'span',
+          { class: 'delete-reference__meta-value' },
+          info.owners.map((owner) => owner.name).join('、'),
+        ),
+      ]),
     );
   }
 
   if (info.total > 0) {
-    const impact = options.impact ? `，${options.impact}` : '，删除后关联将被解除';
-    blocks.push(
-      text(
-        `被 ${info.total} 个${options.refLabel ?? '对象'}引用${impact}：`,
-        'color:#e6a23c;font-size:13px;',
-      ),
+    children.push(
+      h('div', { class: 'delete-reference__impact' }, [
+        h('div', { class: 'delete-reference__impact-count' }, [
+          h('strong', null, info.total),
+          h('span', null, `个${referenceLabel}`),
+        ]),
+        h('div', { class: 'delete-reference__impact-copy' }, [
+          h('span', { class: 'delete-reference__impact-title' }, '当前存在关联引用'),
+          h('span', null, options.impact ?? '删除后关联将被解除'),
+        ]),
+      ]),
     );
-    blocks.push(sampleList(info.samples));
-    if (info.total > info.samples.length) {
-      blocks.push(
-        text(
-          `另有 ${info.total - info.samples.length} 条引用未展示`,
-          'color:#909399;font-size:12px;margin-bottom:8px;',
-        ),
-      );
-    }
+    children.push(
+      h('section', { class: 'delete-reference__section' }, [
+        h('div', { class: 'delete-reference__section-header' }, [
+          h('span', { class: 'delete-reference__section-title' }, '引用位置'),
+          h(
+            'span',
+            { class: 'delete-reference__section-count' },
+            info.total > info.samples.length
+              ? `展示 ${info.samples.length} / ${info.total}`
+              : `${info.samples.length} 项`,
+          ),
+        ]),
+        sampleList(info.samples),
+      ]),
+    );
+  } else {
+    children.push(
+      h('div', { class: 'delete-reference__safe' }, [
+        h('span', { class: 'delete-reference__safe-title' }, '未发现关联引用'),
+        h('span', null, '删除后不会解除现有数据关联'),
+      ]),
+    );
   }
 
   (info.warnings ?? []).forEach((warning) => {
-    blocks.push(text(`⚠ ${warning}`, 'color:#f56c6c;font-size:13px;margin-bottom:4px;'));
+    children.push(
+      h('div', { class: 'delete-reference__warning' }, [
+        h('strong', null, '请注意'),
+        h('span', null, warning),
+      ]),
+    );
   });
 
-  return h('div', null, blocks);
+  return h('div', { class: 'delete-reference' }, children);
 };
 
 /**
@@ -103,6 +129,8 @@ export const confirmDeleteWithReferences = async (
       confirmButtonText: '删除',
       cancelButtonText: '取消',
       type: 'warning',
+      customClass: 'delete-reference-dialog',
+      confirmButtonClass: 'delete-reference-dialog__confirm',
     });
     return true;
   } catch {
