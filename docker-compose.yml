@@ -1,0 +1,54 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: goserver-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root123456
+      MYSQL_DATABASE: goserver
+      TZ: Asia/Shanghai
+    ports:
+      - "3307:3306" # 宿主机 3306 已被本机 MySQL 占用，改用 3307
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./01-init.sql:/docker-entrypoint-initdb.d/01-init.sql # 表结构
+      - ./02-seed.sql:/docker-entrypoint-initdb.d/02-seed.sql # 初始数据
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-P", "3306", "-uroot", "-proot123456"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+  
+  backend:
+    build: 
+      context: ./goserver
+      dockerfile: Dockerfile
+    container_name: goserver-backend
+    environment:
+      ADDR: ":8080"
+      # 关键：使用服务名 mysql，并显示指定端口
+      DB_DSN: "root:root123456@tcp(mysql:3306)/goserver?parseTime=true&charset=utf8mb4&loc=Local"
+      JWT_SECRET: "change-me-in-production"
+      ENV: "production"
+    volumes:
+      - ./goserver/uploads:/app/uploads # 上传文件持久化到宿主机
+    depends_on:
+      mysql:
+        condition: service_healthy
+    # 后端不直接对外暴露端口，由前端 Nginx 反向代理访问
+    # 如需单独调试，可取消下面两行注释
+    ports:
+      - "0.0.0.0:8081:8080"
+
+  frontend:
+      build:
+        context: ./web-admin
+        dockerfile: Dockerfile
+      container_name: goserver-frontend
+      ports:
+        - "80:80" # 或 "8080:80", 按你的访问端口调整
+      depends_on:
+        - backend
+
+volumes:
+  mysql_data:
