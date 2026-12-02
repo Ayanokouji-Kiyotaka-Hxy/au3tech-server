@@ -379,6 +379,7 @@ onMounted(loadTree);
         v-loading="loading"
         :data="visibleTreeData"
         row-key="id"
+        :max-height="'max(280px, calc(100vh - 300px))'"
         :tree-props="{ children: 'children' }"
         :expand-row-keys="expandedRowKeys"
         stripe

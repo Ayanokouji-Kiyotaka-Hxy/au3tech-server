@@ -546,6 +546,12 @@ onMounted(() => {
 
 <style lang="less" scoped>
 .materials-page {
+  // 撑满内容区：表格占满剩余高度，超出部分在表格内部滚动
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+
   .placeholder {
     color: var(--color-text-placeholder);
     font-size: @font-size-sm;

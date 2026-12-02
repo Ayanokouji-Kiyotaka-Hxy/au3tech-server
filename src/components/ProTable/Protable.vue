@@ -52,6 +52,10 @@ interface Props {
   pageSizeStorageKey?: string;
   /** 手动指定空态类型（如无权限），默认自动判断 */
   emptyType?: EmptyStateType;
+  /** 表格最大高度，超出后表格内部滚动；传 0 或 'none' 表示不限制 */
+  maxHeight?: number | string;
+  /** 是否撑满父容器高度（父容器需为纵向 flex 且高度确定），默认撑满 */
+  fillHeight?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -70,6 +74,8 @@ const props = withDefaults(defineProps<Props>(), {
   showFilterChips: false,
   pageSizeStorageKey: undefined,
   emptyType: undefined,
+  maxHeight: undefined,
+  fillHeight: true,
 });
 
 const emit = defineEmits<{
@@ -580,6 +586,27 @@ const selectedCount = computed(() => selectedRows.value.length);
 const totalPages = computed(() => (size.value > 0 ? Math.ceil(total.value / size.value) : 0));
 /** 首屏无数据时展示骨架屏，避免白屏 */
 const showSkeleton = computed(() => loading.value && rows.value.length === 0);
+/**
+ * 表格最大高度：默认按视口计算，超出后由表格内部滚动（表头吸顶），
+ * 避免整页出现纵向滚动条；传 0 / 'none' 可关闭限制
+ */
+const tableMaxHeight = computed<number | string | undefined>(() => {
+  const value = props.maxHeight;
+  if (value === 0 || value === 'none' || value === '') return undefined;
+  // 撑满模式默认不再限制最大高度（高度由父容器分配），显式传入时仍以传入值为准
+  if (props.fillHeight && value === undefined) return undefined;
+  if (typeof value === 'number') return value;
+  return value ?? 'max(280px, calc(100vh - 330px))';
+});
+
+/**
+ * 表格高度：撑满父容器时使用 100%，
+ * 高度由父级 flex 布局分配，超出部分在表格内部滚动（表头吸顶）
+ */
+const tableHeight = computed<number | string | undefined>(() => {
+  if (!props.fillHeight) return undefined;
+  return '100%';
+});
 
 const colKey = (col: ProTableColumn<T>, i: number) => {
   return col.prop || col.type || col.label || `col-${i}`;
@@ -748,19 +775,22 @@ onMounted(() => {
     </slot>
 
     <!-- 表格 -->
-    <div v-if="showSkeleton" class="pro-table__skeleton">
-      <el-skeleton :rows="6" animated />
-    </div>
-    <el-table
-      ref="tableRef"
-      v-bind="{ stripe: true, ...$attrs }"
-      v-show="!showSkeleton"
-      v-loading="loading"
-      :data="rows"
-      :row-key="rowKey"
-      class="pro-table__table"
-      @selection-change="handleSelectionChange"
-    >
+    <div class="pro-table__body">
+      <div v-if="showSkeleton" class="pro-table__skeleton">
+        <el-skeleton :rows="6" animated />
+      </div>
+      <el-table
+        ref="tableRef"
+        v-bind="{ stripe: true, ...$attrs }"
+        v-show="!showSkeleton"
+        v-loading="loading"
+        :data="rows"
+        :row-key="rowKey"
+        :height="tableHeight"
+        :max-height="tableMaxHeight"
+        class="pro-table__table"
+        @selection-change="handleSelectionChange"
+      >
       <el-table-column v-if="selectable" type="selection" width="48" fixed="left" align="center" />
       <el-table-column
         v-for="(col, i) in visibleColumns"
@@ -797,6 +827,7 @@ onMounted(() => {
         </slot>
       </template>
     </el-table>
+    </div>
 
     <!-- 分页 -->
     <div class="pro-table__pagination">
@@ -822,8 +853,18 @@ onMounted(() => {
   padding: @spacing-md;
   border-radius: @border-radius-base;
   transition: background-color 0.3s;
+  // 表格自身不撑宽外层容器，超宽内容由表格内部横向滚动
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  // 撑满父容器：纵向 flex 布局，占据父级剩余高度
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
 
   .pro-table__search {
+    flex: none;
     display: flex;
     flex-wrap: wrap;
     gap: @spacing-sm;
@@ -839,6 +880,7 @@ onMounted(() => {
   }
 
   .pro-table__toolbar {
+    flex: none;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -853,17 +895,37 @@ onMounted(() => {
     }
   }
 
+  // 表格区域占满剩余高度，超出部分由表格内部滚动
+  .pro-table__body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
   .pro-table__table {
     width: 100%;
+    max-width: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
+
+    // 表格内部的横向滚动条更细一些，避免和页面滚动条混淆
+    :deep(.el-table__body-wrapper .el-scrollbar__bar.is-horizontal) {
+      height: 8px;
+    }
   }
 
   .pro-table__skeleton {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
     padding: @spacing-md;
     background: var(--color-bg-container);
     border-radius: @border-radius-small;
   }
 
   .pro-table__pagination {
+    flex: none;
     display: flex;
     justify-content: flex-end;
     align-items: center;

@@ -298,6 +298,9 @@ const goI18n = (row: AssetTag) => {
 .asset-tags-page {
   display: flex;
   flex-direction: column;
+  // 撑满内容区：表格占满剩余高度，超出部分在表格内部滚动
+  flex: 1 1 auto;
+  min-height: 0;
 
   .placeholder {
     color: var(--color-text-placeholder);

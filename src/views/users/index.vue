@@ -437,6 +437,12 @@ const onBatchDeleteUsers = async (selected: AdminUser[]) => {
 
 <style scoped lang="less">
 .users-page {
+  // 撑满内容区：表格占满剩余高度，超出部分在表格内部滚动
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+
   .pwd-user {
     color: var(--color-text-regular);
     font-size: @font-size-sm;

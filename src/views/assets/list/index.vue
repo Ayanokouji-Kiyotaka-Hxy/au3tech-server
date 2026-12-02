@@ -1031,6 +1031,9 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: @spacing-md;
+  // 撑满内容区：表格占满剩余高度，超出部分在表格内部滚动
+  flex: 1 1 auto;
+  min-height: 0;
 
   .thumb {
     width: 44px;

@@ -37,6 +37,11 @@ const sidebarWidth = computed(() =>
 .layout {
   height: 100vh;
 
+  // 右侧内容容器允许收缩，宽表格不会把整个布局撑宽（滚动条留在表格内部）
+  > .el-container {
+    min-width: 0;
+  }
+
   .layout-aside {
     background: var(--sidebar-bg);
     border-right: 1px solid var(--sidebar-border);
@@ -61,6 +66,11 @@ const sidebarWidth = computed(() =>
     padding: @spacing-md;
     overflow-y: auto;
     overflow-x: hidden;
+    min-width: 0;
+    // 纵向 flex：页面根容器可作为 flex 子项撑满可用高度（列表页表格内部滚动）
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
     transition: background-color 0.3s;
   }
 }

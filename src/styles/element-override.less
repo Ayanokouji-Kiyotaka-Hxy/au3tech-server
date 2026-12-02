@@ -311,6 +311,12 @@ html[data-theme='dark'] .el-empty {
   --el-empty-fill-color-9: #3a4150;
 }
 
+// 卡片不被内部宽表格撑开，宽表格的横向滚动条留在表格内部
+.el-card,
+.el-card__body {
+  min-width: 0;
+}
+
 // 表格单元格统一单行显示，超长以省略号截断（配合 show-overflow-tooltip 查看完整内容），
 // 避免多行文本把行高撑开；空状态单元格不参与，保持原有排版
 .el-table .cell {

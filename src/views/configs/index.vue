@@ -275,6 +275,7 @@ onMounted(loadConfigs);
         v-loading="loading"
         :data="visibleRows"
         row-key="machineId"
+        :max-height="'max(280px, calc(100vh - 300px))'"
         stripe
         @selection-change="handleSelectionChange"
       >
