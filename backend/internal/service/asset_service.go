@@ -134,6 +134,23 @@ func (s *AssetService) ListAssets(ctx context.Context, tagIDs []int, assetType, 
 	if tagMatch != "any" {
 		tagMatch = "all"
 	}
+	// 标签 ID 去重：多选控件或 URL 可能传入重复值，
+	// 否则「同时满足」时 COUNT(DISTINCT tag_id) 与 len(tagIDs) 不一致会误判为空结果。
+	if len(tagIDs) > 0 {
+		seen := make(map[int]struct{}, len(tagIDs))
+		unique := make([]int, 0, len(tagIDs))
+		for _, id := range tagIDs {
+			if id <= 0 {
+				continue
+			}
+			if _, ok := seen[id]; ok {
+				continue
+			}
+			seen[id] = struct{}{}
+			unique = append(unique, id)
+		}
+		tagIDs = unique
+	}
 	searchFields = normalizeSearchFields(searchFields)
 
 	return s.store.ListAssets(ctx, tagIDs, assetType, keyword, locale, tagMatch, searchFields, page, size, sortBy, sortOrder)

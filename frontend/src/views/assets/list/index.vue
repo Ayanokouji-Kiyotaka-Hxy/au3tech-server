@@ -76,7 +76,13 @@ const columns: ProTableColumn<DesignAsset>[] = [
   { prop: 'thumbnail', label: '缩略图', width: 90, align: 'center', slot: 'thumbnail' },
   { prop: 'name', label: '名称', minWidth: 180, showOverflowTooltip: true, sortable: 'custom' },
   { prop: 'type', label: '类型', width: 100, slot: 'type', sortable: 'custom' },
-  { prop: 'size', label: '大小', width: 100, formatter: (r) => formatSize(r.size), sortable: 'custom' },
+  {
+    prop: 'size',
+    label: '大小',
+    width: 100,
+    formatter: (r) => formatSize(r.size),
+    sortable: 'custom',
+  },
   { prop: 'tagIds', label: '标签', minWidth: 200, slot: 'tags' },
   { prop: 'locale', label: '国际化', width: 160, slot: 'locale' },
   {
@@ -106,6 +112,18 @@ const searchFields = computed<SearchField[]>(() => [
     multiple: true,
     options: tagOptions.value,
     defaultValue: [],
+  },
+  {
+    prop: 'tagMatch',
+    label: '标签匹配',
+    type: 'select',
+    options: [
+      { label: '全部标签', value: 'all' },
+      { label: '任一标签', value: 'any' },
+    ],
+    defaultValue: 'all',
+    clearable: false,
+    width: 160,
   },
   { prop: 'locale', label: '语言', type: 'select', dictType: 'locale', defaultValue: 'zh' },
 ]);
@@ -834,7 +852,12 @@ onMounted(() => {
             <el-dropdown-menu>
               <el-dropdown-item command="copy" :icon="CopyDocument">复制</el-dropdown-item>
               <el-dropdown-item command="i18n" :icon="Setting">国际化</el-dropdown-item>
-              <el-dropdown-item command="delete" divided :icon="Delete" class="dropdown-item--danger">
+              <el-dropdown-item
+                command="delete"
+                divided
+                :icon="Delete"
+                class="dropdown-item--danger"
+              >
                 删除
               </el-dropdown-item>
             </el-dropdown-menu>
