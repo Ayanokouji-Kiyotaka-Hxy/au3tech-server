@@ -3,8 +3,10 @@ import { materialsApi } from '@/api';
 import { checkBatchLimit, runBatch, showBatchResult, type BatchFailure } from '@/utils/batch';
 import {
   BatchActionBar,
+  DetailDrawer,
   FormDialog,
   ListExport,
+  MaterialDetailContent,
   ProTable,
   TagList,
   type FormField,
@@ -280,6 +282,8 @@ const onSubmit = async (
   else if (ctx.original) await materialsApi.updateMaterial(ctx.original.id, payload);
 
   await proTableRef.value?.refresh();
+  // 详情抽屉打开时同步刷新抽屉内容
+  detailContentRef.value?.reload();
 };
 
 const openCreate = () => {
@@ -308,8 +312,42 @@ const onRowAction = (command: string, row: Material) => {
   else if (command === 'delete') void onDelete(row);
 };
 
+//#endregion
+
+// ! ----- 详情抽屉 -----
+//#region
+const detailVisible = ref(false);
+const detailId = ref<number | null>(null);
+const detailMaterial = ref<Material | null>(null);
+const detailContentRef = useTemplateRef('detailContentRef');
+
+/** 打开详情抽屉：不离开列表，筛选 / 分页 / 滚动位置保持不变 */
 const goDetail = (row: Material) => {
-  router.push({ name: 'MaterialDetail', params: { id: row.id } });
+  detailId.value = row.id;
+  // 先用行数据占位，避免抽屉标题闪烁
+  detailMaterial.value = row;
+  detailVisible.value = true;
+};
+
+const onDetailLoaded = (value: Material) => {
+  detailMaterial.value = value;
+};
+
+/** 抽屉内方案变动后刷新列表（方案数量列） */
+const onDetailRefresh = async () => {
+  await proTableRef.value?.refresh();
+};
+
+/** 在完整详情页打开（保留原路由） */
+const openDetailPage = () => {
+  if (!detailId.value) return;
+  router.push({ name: 'MaterialDetail', params: { id: detailId.value } });
+};
+
+/** 抽屉内编辑材料（复用列表编辑弹窗） */
+const onDetailEdit = () => {
+  if (!detailMaterial.value) return;
+  openEdit(detailMaterial.value);
 };
 //#endregion
 
@@ -541,6 +579,25 @@ onMounted(() => {
         </el-select>
       </template>
     </form-dialog>
+
+    <!-- 详情抽屉：不离开列表，筛选 / 分页 / 滚动位置保持不变 -->
+    <DetailDrawer v-model="detailVisible" :title="detailMaterial?.name || '材料详情'" size="50%">
+      <MaterialDetailContent
+        v-if="detailId"
+        ref="detailContentRef"
+        :material-id="detailId"
+        @loaded="onDetailLoaded"
+        @refresh="onDetailRefresh"
+      />
+
+      <template #footer>
+        <el-button text type="primary" @click="openDetailPage">在完整页面打开</el-button>
+        <el-button @click="detailVisible = false">关闭</el-button>
+        <el-button type="primary" :icon="Edit" :disabled="!detailMaterial" @click="onDetailEdit">
+          编辑材料
+        </el-button>
+      </template>
+    </DetailDrawer>
   </div>
 </template>
 

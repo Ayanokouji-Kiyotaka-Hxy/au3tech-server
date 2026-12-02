@@ -1,6 +1,7 @@
 export * from './BatchActionBar';
 export * from './ColumnSettings';
 export * from './CsvImportDialog';
+export * from './DetailDrawer';
 export * from './DictSelect';
 export * from './DictTag';
 export * from './EmptyState';
@@ -9,6 +10,7 @@ export * from './FilterChips';
 export * from './FormDialog';
 export * from './I18nCardList';
 export * from './ListExport';
+export * from './MaterialDetail';
 export * from './ImportTemplateDialog';
 export * from './JsonEditor';
 export * from './ProTable';
