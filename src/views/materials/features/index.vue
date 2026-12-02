@@ -15,7 +15,15 @@ import {
 import type { MaterialFeature, MaterialFeaturePayload } from '@/types';
 import { formatTime, localeLabel } from '@/utils/tools';
 import type { ExportColumn } from '@/utils/export';
-import { Delete, Download, Edit, Plus, Setting } from '@element-plus/icons-vue';
+import {
+  CopyDocument,
+  Delete,
+  Download,
+  Edit,
+  MoreFilled,
+  Plus,
+  Setting,
+} from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
@@ -28,21 +36,21 @@ const proTableRef = useTemplateRef('proTableRef');
 const listExportRef = useTemplateRef('listExportRef');
 
 const columns: ProTableColumn<MaterialFeature>[] = [
-  { type: 'index', label: '#', width: 60, align: 'center' },
+  { type: 'index', label: '#', width: 40, align: 'center' },
   { prop: 'iconUrl', label: '图标', width: 80, align: 'center', slot: 'icon' },
   { prop: 'content', label: '内容', minWidth: 200, showOverflowTooltip: true },
   { prop: 'description', label: '描述', minWidth: 200, slot: 'description' },
-  { prop: 'locale', label: '国际化', width: 200, slot: 'locale' },
   {
     prop: 'detailUrl',
     label: '详情链接',
-    width: 160,
+    width: 200,
     showOverflowTooltip: true,
     slot: 'detailUrl',
   },
-  { prop: 'createdAt', label: '创建时间', width: 160, formatter: (r) => formatTime(r.createdAt) },
-  { prop: 'updatedAt', label: '更新时间', width: 160, formatter: (r) => formatTime(r.updatedAt) },
-  { label: '操作', width: 300, fixed: 'right', align: 'center', slot: 'actions' },
+  { prop: 'locale', label: '国际化', width: 160, slot: 'locale' },
+  { prop: 'createdAt', label: '创建时间', width: 150, formatter: (r) => formatTime(r.createdAt) },
+  { prop: 'updatedAt', label: '更新时间', width: 150, formatter: (r) => formatTime(r.updatedAt) },
+  { label: '操作', width: 200, fixed: 'right', align: 'center', slot: 'actions' },
 ];
 
 const exportColumns: ExportColumn<MaterialFeature>[] = [
@@ -108,6 +116,22 @@ const openCreate = () => {
 
 const openEdit = (row: MaterialFeature) => {
   dialogRef.value?.open('edit', row);
+};
+
+/** 复制新增：保留可复用字段，内容追加“-副本” */
+const openCopyFeature = (row: MaterialFeature) => {
+  dialogRef.value?.open('create', {
+    content: `${row.content}-副本`,
+    iconUrl: row.iconUrl,
+    detailUrl: row.detailUrl,
+    sortOrder: row.sortOrder,
+  });
+};
+
+const onRowAction = (command: string, row: MaterialFeature) => {
+  if (command === 'copy') openCopyFeature(row);
+  else if (command === 'i18n') goI18n(row);
+  else if (command === 'delete') void onDelete(row);
 };
 
 const onSubmit = async (
@@ -322,17 +346,17 @@ const onBatchDelete = async (selected: MaterialFeature[]) => {
 
       <!-- 操作列 -->
       <template #col-actions="{ row }">
-        <el-button text type="primary" :icon="Edit" @click="openEdit(row)">编辑</el-button>
-        <el-button text type="warning" :icon="Setting" @click="goI18n(row)">国际化</el-button>
-        <el-button
-          text
-          type="danger"
-          :icon="Delete"
-          :loading="proTableRef?.isRowLoading(row.id)"
-          @click="onDelete(row)"
-        >
-          删除
-        </el-button>
+        <el-button text type="warning" :icon="Edit" @click="openEdit(row)">编辑</el-button>
+        <el-dropdown trigger="click" @command="onRowAction($event, row)">
+          <el-button text type="info" :icon="MoreFilled">更多</el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="copy" :icon="CopyDocument">复制</el-dropdown-item>
+              <el-dropdown-item command="i18n" :icon="Setting">国际化</el-dropdown-item>
+              <el-dropdown-item command="delete" divided :icon="Delete">删除</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </template>
     </pro-table>
 

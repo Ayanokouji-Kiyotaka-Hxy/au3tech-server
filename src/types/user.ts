@@ -9,6 +9,7 @@ export interface AdminUser {
   role: Role;
   password?: string;
   createdAt: string;
+  updatedAt: string;
 }
 
 /** 创建用户 */

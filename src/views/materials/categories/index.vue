@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import type { MaterialCategory, MaterialCategoryPayload } from '@/types';
-import { Delete, Edit, FolderAdd, Plus, Refresh, Setting } from '@element-plus/icons-vue';
+import {
+  Delete,
+  Edit,
+  FolderAdd,
+  MoreFilled,
+  Plus,
+  Refresh,
+  Setting,
+} from '@element-plus/icons-vue';
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import * as materialsApi from '@/api/materials';
-import {
-  BatchActionBar,
-  EmptyState,
-  FilterChips,
-  FormDialog,
-  type FormField,
-} from '@/components';
+import { BatchActionBar, EmptyState, FilterChips, FormDialog, type FormField } from '@/components';
 import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
 import {
   checkBatchLimit,
@@ -138,6 +140,11 @@ const openCreateChild = (parentId: number) => {
 const openEdit = (row: MaterialCategory) => {
   currentEditId.value = row.id;
   void nextTick(() => dialogRef.value?.open('edit', row));
+};
+
+const onRowAction = (command: string, row: MaterialCategory) => {
+  if (command === 'i18n') goI18n(row);
+  else if (command === 'delete') void onDelete(row);
 };
 //#endregion
 
@@ -385,7 +392,7 @@ onMounted(loadTree);
 
         <el-table-column type="selection" width="48" fixed="left" />
         <el-table-column prop="name" label="分类名称" min-width="100" />
-        <el-table-column label="国际化" width="200">
+        <el-table-column label="国际化" width="160">
           <template #default="{ row }: { row: MaterialCategory }">
             <el-space v-if="row.locale && row.locale.length > 0" :size="4" wrap>
               <el-tag
@@ -401,13 +408,13 @@ onMounted(loadTree);
             <span v-else class="placeholder">仅主名称</span>
           </template>
         </el-table-column>
-        <el-table-column label="创建时间" width="160">
+        <el-table-column label="创建时间" width="150">
           <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="更新时间" width="160">
+        <el-table-column label="更新时间" width="150">
           <template #default="{ row }">{{ formatTime(row.updatedAt) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="400" fixed="right" align="center">
+        <el-table-column label="操作" width="300" fixed="right" align="center">
           <template #default="{ row }: { row: MaterialCategory }">
             <el-button
               text
@@ -416,17 +423,20 @@ onMounted(loadTree);
               :icon="FolderAdd"
               @click="openCreateChild(row.id)"
             >
-              新增子集
+              新增
             </el-button>
-            <el-button text type="primary" size="small" :icon="Edit" @click="openEdit(row)">
+            <el-button text type="warning" size="small" :icon="Edit" @click="openEdit(row)">
               编辑
             </el-button>
-            <el-button text type="warning" size="small" :icon="Setting" @click="goI18n(row)">
-              国际化
-            </el-button>
-            <el-button text type="danger" size="small" :icon="Delete" @click="onDelete(row)">
-              删除
-            </el-button>
+            <el-dropdown trigger="click" @command="onRowAction($event, row)">
+              <el-button text type="info" size="small" :icon="MoreFilled">更多</el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="i18n" :icon="Setting">国际化</el-dropdown-item>
+                  <el-dropdown-item command="delete" divided :icon="Delete">删除</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>

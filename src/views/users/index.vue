@@ -1,18 +1,13 @@
 <script setup lang="ts">
 import { computed, reactive, ref, useTemplateRef } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Delete, Download, Edit, Key, Plus } from '@element-plus/icons-vue';
+import { Delete, Download, Edit, Key, MoreFilled, Plus } from '@element-plus/icons-vue';
 import type { FormInstance, FormRules } from 'element-plus';
 import { BatchActionBar, DictTag, FormDialog, ListExport, ProTable } from '@/components';
 import type { FormField } from '@/components/FormDialog/types';
 import type { ProTableColumn, SearchField } from '@/components/ProTable/types';
 import * as usersApi from '@/api/users';
-import {
-  checkBatchLimit,
-  runBatch,
-  showBatchResult,
-  type BatchFailure,
-} from '@/utils/batch';
+import { checkBatchLimit, runBatch, showBatchResult, type BatchFailure } from '@/utils/batch';
 import { useAuthStore } from '@/stores/auth';
 import type {
   AdminUser,
@@ -40,10 +35,16 @@ const columns: ProTableColumn<AdminUser>[] = [
   {
     prop: 'createdAt',
     label: '创建时间',
-    width: 160,
+    width: 150,
     formatter: (r) => formatTime(r.createdAt),
   },
-  { label: '操作', width: 300, fixed: 'right', align: 'center', slot: 'actions' },
+  {
+    prop: 'updatedAt',
+    label: '更新时间',
+    width: 150,
+    formatter: (r) => formatTime(r.updatedAt),
+  },
+  { label: '操作', width: 200, fixed: 'right', align: 'center', slot: 'actions' },
 ];
 
 const exportColumns: ExportColumn<AdminUser>[] = [
@@ -157,6 +158,11 @@ function openEdit(row: AdminUser) {
   dialogRef.value?.open('edit', row);
 }
 
+const onRowAction = (command: string, row: AdminUser) => {
+  if (command === 'reset') openResetPassword(row);
+  else if (command === 'delete') void onDeleteUser(row);
+};
+
 // 重置密码
 const pwdVisible = ref(false);
 const pwdSaving = ref(false);
@@ -231,10 +237,7 @@ const onDeleteUser = async (row: AdminUser) => {
 const batchDeleting = ref(false);
 const batchDeleteFailures = ref<BatchFailure<AdminUser>[]>([]);
 
-const executeBatchDelete = async (
-  items: AdminUser[],
-  skipped: BatchFailure<AdminUser>[] = [],
-) => {
+const executeBatchDelete = async (items: AdminUser[], skipped: BatchFailure<AdminUser>[] = []) => {
   const result = await runBatch(
     items,
     (row) => usersApi.deleteUser(row.id, { slient: true }),
@@ -334,7 +337,13 @@ const onBatchDeleteUsers = async (selected: AdminUser[]) => {
       <!-- 批量操作栏 -->
       <template #selection-bar="{ count, selected, clear, selectAllLoading }">
         <BatchActionBar :count="count" :loading="batchDeleting" @clear="clear">
-          <el-button text type="primary" :icon="Download" :disabled="batchDeleting || selectAllLoading" @click="listExportRef?.openSelected()">
+          <el-button
+            text
+            type="primary"
+            :icon="Download"
+            :disabled="batchDeleting || selectAllLoading"
+            @click="listExportRef?.openSelected()"
+          >
             导出选中
           </el-button>
           <el-button
@@ -354,20 +363,23 @@ const onBatchDeleteUsers = async (selected: AdminUser[]) => {
       </template>
 
       <template #col-actions="{ row }">
-        <el-button text type="primary" :icon="Edit" @click="openEdit(row)">编辑</el-button>
-        <el-button text type="warning" :icon="Key" @click="openResetPassword(row)">
-          重置
-        </el-button>
-        <el-button
-          :disabled="row.id === currentUserId"
-          text
-          type="danger"
-          :icon="Delete"
-          :loading="proTableRef?.isRowLoading(row.id)"
-          @click="onDeleteUser(row)"
-        >
-          删除
-        </el-button>
+        <el-button text type="warning" :icon="Edit" @click="openEdit(row)">编辑</el-button>
+        <el-dropdown trigger="click" @command="onRowAction($event, row)">
+          <el-button text type="info" :icon="MoreFilled">更多</el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="reset" :icon="Key">重置密码</el-dropdown-item>
+              <el-dropdown-item
+                command="delete"
+                divided
+                :icon="Delete"
+                :disabled="row.id === currentUserId"
+              >
+                删除
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </template>
     </ProTable>
 

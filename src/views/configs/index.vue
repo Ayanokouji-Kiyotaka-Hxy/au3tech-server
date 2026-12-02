@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
-import { Delete, Download, Edit, Plus, Refresh } from '@element-plus/icons-vue';
+import { Delete, Download, Edit, MoreFilled, Plus, Refresh } from '@element-plus/icons-vue';
 import {
   BatchActionBar,
   EmptyState,
@@ -12,12 +12,7 @@ import {
 } from '@/components';
 import type { FormField } from '@/components/FormDialog/types';
 import * as configsApi from '@/api/configs';
-import {
-  checkBatchLimit,
-  runBatch,
-  showBatchResult,
-  type BatchFailure,
-} from '@/utils/batch';
+import { checkBatchLimit, runBatch, showBatchResult, type BatchFailure } from '@/utils/batch';
 import type { MachineConfig, MachineConfigPayload } from '@/types';
 import { formatTime } from '@/utils/tools';
 import type { ExportColumn } from '@/utils/export';
@@ -181,6 +176,10 @@ const openEdit = (row: MachineConfig) => {
   dialogRef.value?.open('edit', row);
 };
 
+const onRowAction = (command: string, row: MachineConfig) => {
+  if (command === 'delete') void onDelete(row);
+};
+
 const onSubmit = async (
   data: MachineConfigPayload,
   ctx: { mode: 'create' | 'edit'; original?: MachineConfig },
@@ -251,7 +250,13 @@ onMounted(loadConfigs);
         :loading="batchDeleting"
         @clear="clearSelection"
       >
-        <el-button text type="primary" :icon="Download" :disabled="loading || batchDeleting" @click="listExportRef?.openSelected()">
+        <el-button
+          text
+          type="primary"
+          :icon="Download"
+          :disabled="loading || batchDeleting"
+          @click="listExportRef?.openSelected()"
+        >
           导出选中
         </el-button>
         <el-button
@@ -296,16 +301,23 @@ onMounted(loadConfigs);
           min-width="160"
           show-overflow-tooltip
         />
-        <el-table-column label="创建时间" width="170">
+        <el-table-column label="创建时间" width="150">
           <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
         </el-table-column>
-        <el-table-column label="更新时间" width="170">
+        <el-table-column label="更新时间" width="150">
           <template #default="{ row }">{{ formatTime(row.updatedAt) }}</template>
         </el-table-column>
         <el-table-column label="操作" width="200" fixed="right" align="center">
           <template #default="{ row }">
-            <el-button text type="primary" :icon="Edit" @click="openEdit(row)">编辑</el-button>
-            <el-button text type="danger" :icon="Delete" @click="onDelete(row)">删除</el-button>
+            <el-button text type="warning" :icon="Edit" @click="openEdit(row)">编辑</el-button>
+            <el-dropdown trigger="click" @command="onRowAction($event, row)">
+              <el-button text type="info" :icon="MoreFilled">更多</el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="delete" divided :icon="Delete">删除</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>

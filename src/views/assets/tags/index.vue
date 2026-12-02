@@ -10,15 +10,18 @@ import {
   type SearchField,
 } from '@/components';
 import type { AssetTag, AssetTagPayload } from '@/types';
-import {
-  checkBatchLimit,
-  runBatch,
-  showBatchResult,
-  type BatchFailure,
-} from '@/utils/batch';
+import { checkBatchLimit, runBatch, showBatchResult, type BatchFailure } from '@/utils/batch';
 import { formatTime, localeLabel } from '@/utils/tools';
 import type { ExportColumn } from '@/utils/export';
-import { Delete, Download, Edit, Plus, Setting } from '@element-plus/icons-vue';
+import {
+  CopyDocument,
+  Delete,
+  Download,
+  Edit,
+  MoreFilled,
+  Plus,
+  Setting,
+} from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { ref, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
@@ -31,7 +34,7 @@ const dialogRef = useTemplateRef('dialogRef');
 
 // ! ----- ProTable -----
 const columns: ProTableColumn<AssetTag>[] = [
-  { type: 'index', label: '#', width: 60, align: 'center' },
+  { type: 'index', label: '#', width: 40, align: 'center' },
   { prop: 'id', label: 'ID', width: 100, align: 'center' },
   { prop: 'name', label: '标签名', minWidth: 200, showOverflowTooltip: true },
   {
@@ -42,15 +45,20 @@ const columns: ProTableColumn<AssetTag>[] = [
     formatter: (r) => r.assetCount ?? 0,
   },
   { prop: 'locale', label: '国际化', width: 160, slot: 'locale' },
-  { prop: 'createdAt', label: '创建时间', width: 160, formatter: (r) => formatTime(r.createdAt) },
-  { label: '操作', width: 300, fixed: 'right', align: 'center', slot: 'actions' },
+  { prop: 'createdAt', label: '创建时间', width: 150, formatter: (r) => formatTime(r.createdAt) },
+  { prop: 'updatedAt', label: '更新时间', width: 150, formatter: (r) => formatTime(r.updatedAt) },
+  { label: '操作', width: 200, fixed: 'right', align: 'center', slot: 'actions' },
 ];
 
 const exportColumns: ExportColumn<AssetTag>[] = [
   { key: 'id', title: 'ID' },
   { key: 'name', title: '标签名' },
   { key: 'assetCount', title: '素材个数', value: (row) => row.assetCount ?? 0 },
-  { key: 'locale', title: '国际化', value: (row) => row.locale?.length ? row.locale.map(localeLabel).join(' / ') : '仅主名称' },
+  {
+    key: 'locale',
+    title: '国际化',
+    value: (row) => (row.locale?.length ? row.locale.map(localeLabel).join(' / ') : '仅主名称'),
+  },
   { key: 'createdAt', title: '创建时间', value: (row) => formatTime(row.createdAt) },
 ];
 
@@ -100,6 +108,17 @@ const openCreate = () => {
 
 const openEdit = (row: AssetTag) => {
   dialogRef.value?.open('edit', row);
+};
+
+/** 复制新增：保留可复用字段，标签名追加“-副本” */
+const openCopyTag = (row: AssetTag) => {
+  dialogRef.value?.open('create', { name: `${row.name}-副本` });
+};
+
+const onRowAction = (command: string, row: AssetTag) => {
+  if (command === 'copy') openCopyTag(row);
+  else if (command === 'i18n') goI18n(row);
+  else if (command === 'delete') void onDelete(row);
 };
 
 // ! ----- 删除 -----
@@ -220,7 +239,13 @@ const goI18n = (row: AssetTag) => {
       <!-- 批量操作栏 -->
       <template #selection-bar="{ count, selected, clear, selectAllLoading }">
         <BatchActionBar :count="count" :loading="batchDeleting" @clear="clear">
-          <el-button text type="primary" :icon="Download" :disabled="batchDeleting || selectAllLoading" @click="listExportRef?.openSelected()">
+          <el-button
+            text
+            type="primary"
+            :icon="Download"
+            :disabled="batchDeleting || selectAllLoading"
+            @click="listExportRef?.openSelected()"
+          >
             导出选中
           </el-button>
           <el-button
@@ -245,17 +270,17 @@ const goI18n = (row: AssetTag) => {
       </template>
 
       <template #col-actions="{ row }">
-        <el-button text type="primary" :icon="Edit" @click="openEdit(row)">编辑</el-button>
-        <el-button text type="warning" :icon="Setting" @click="goI18n(row)">国际化</el-button>
-        <el-button
-          text
-          type="danger"
-          :icon="Delete"
-          :loading="proTableRef?.isRowLoading(row.id)"
-          @click="onDelete(row)"
-        >
-          删除
-        </el-button>
+        <el-button text type="warning" :icon="Edit" @click="openEdit(row)">编辑</el-button>
+        <el-dropdown trigger="click" @command="onRowAction($event, row)">
+          <el-button text type="info" :icon="MoreFilled">更多</el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="copy" :icon="CopyDocument">复制</el-dropdown-item>
+              <el-dropdown-item command="i18n" :icon="Setting">国际化</el-dropdown-item>
+              <el-dropdown-item command="delete" divided :icon="Delete">删除</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </template>
     </pro-table>
 

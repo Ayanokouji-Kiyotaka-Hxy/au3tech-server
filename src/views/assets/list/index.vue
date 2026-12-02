@@ -71,15 +71,16 @@ const tagOptions = computed(() => tagList.value.map((t) => ({ label: t.name, val
 //#region
 const proTableRef = useTemplateRef('proTableRef');
 const columns: ProTableColumn<DesignAsset>[] = [
-  { type: 'index', label: '#', width: 60, align: 'center' },
+  { type: 'index', label: '#', width: 40, align: 'center' },
   { prop: 'thumbnail', label: '缩略图', width: 90, align: 'center', slot: 'thumbnail' },
   { prop: 'name', label: '名称', minWidth: 180, showOverflowTooltip: true },
   { prop: 'type', label: '类型', width: 100, slot: 'type' },
   { prop: 'size', label: '大小', width: 100, formatter: (r) => formatSize(r.size) },
   { prop: 'tagIds', label: '标签', minWidth: 200, slot: 'tags' },
   { prop: 'locale', label: '国际化', width: 160, slot: 'locale' },
-  { prop: 'createdAt', label: '创建时间', width: 180, formatter: (r) => formatTime(r.createdAt) },
-  { label: '操作', width: 300, fixed: 'right', align: 'center', slot: 'actions' },
+  { prop: 'createdAt', label: '创建时间', width: 150, formatter: (r) => formatTime(r.createdAt) },
+  { prop: 'updatedAt', label: '更新时间', width: 150, formatter: (r) => formatTime(r.updatedAt) },
+  { label: '操作', width: 200, fixed: 'right', align: 'center', slot: 'actions' },
 ];
 
 const searchFields = computed<SearchField[]>(() => [
@@ -439,7 +440,8 @@ const openCopyAsset = (row: DesignAsset) => {
 };
 
 const onRowAction = (command: string, row: DesignAsset) => {
-  if (command === 'i18n') goI18n(row);
+  if (command === 'copy') openCopyAsset(row);
+  else if (command === 'i18n') goI18n(row);
   else if (command === 'delete') void onDeleteAsset(row);
 };
 
@@ -812,14 +814,12 @@ onMounted(() => {
 
       <!-- 操作列 -->
       <template #col-actions="{ row }">
-        <el-button text type="primary" :icon="Edit" @click="openEditAsset(row)">编辑</el-button>
-        <el-button text type="warning" :icon="CopyDocument" @click="openCopyAsset(row)">
-          复制
-        </el-button>
+        <el-button text type="warning" :icon="Edit" @click="openEditAsset(row)">编辑</el-button>
         <el-dropdown trigger="click" @command="onRowAction($event, row)">
           <el-button text type="info" :icon="MoreFilled">更多</el-button>
           <template #dropdown>
             <el-dropdown-menu>
+              <el-dropdown-item command="copy" :icon="CopyDocument">复制</el-dropdown-item>
               <el-dropdown-item command="i18n" :icon="Setting">国际化</el-dropdown-item>
               <el-dropdown-item command="delete" divided :icon="Delete">删除</el-dropdown-item>
             </el-dropdown-menu>

@@ -111,7 +111,7 @@ const proTableRef = useTemplateRef('proTableRef');
 const listExportRef = useTemplateRef('listExportRef');
 
 const columns: ProTableColumn<Material>[] = [
-  { type: 'index', label: '#', width: 60, align: 'center' },
+  { type: 'index', label: '#', width: 40, align: 'center' },
   { prop: 'name', label: '材料名称', minWidth: 150, showOverflowTooltip: true },
   { prop: 'brand', label: '品牌', width: 80, showOverflowTooltip: true },
   {
@@ -128,7 +128,6 @@ const columns: ProTableColumn<Material>[] = [
     formatter: (r) => categoryMap.value.get(r.categoryId) ?? `#${r.categoryId}`,
   },
   { prop: 'featureIds', label: '特性', minWidth: 300, slot: 'features' },
-  { prop: 'locale', label: '国际化', width: 200, slot: 'locale' },
   {
     prop: 'schemeCount',
     label: '方案',
@@ -136,16 +135,17 @@ const columns: ProTableColumn<Material>[] = [
     align: 'center',
     formatter: (r) => `${r.schemeCount} 个`,
   },
+  { prop: 'locale', label: '国际化', width: 160, slot: 'locale' },
   {
     prop: 'createdAt',
     label: '创建时间',
-    width: 160,
+    width: 150,
     formatter: (r) => formatTime(r.createdAt),
   },
   {
     prop: 'updatedAt',
     label: '更新时间',
-    width: 160,
+    width: 150,
     formatter: (r) => formatTime(r.updatedAt),
   },
   { label: '操作', width: 300, fixed: 'right', align: 'center', slot: 'actions' },
@@ -294,9 +294,8 @@ const openCopyMaterial = (row: Material) => {
 };
 
 const onRowAction = (command: string, row: Material) => {
-  if (command === 'copy') {
-    openCopyMaterial(row);
-  } else if (command === 'i18n') goI18n(row);
+  if (command === 'copy') openCopyMaterial(row);
+  else if (command === 'i18n') goI18n(row);
   else if (command === 'delete') void onDelete(row);
 };
 
