@@ -85,6 +85,32 @@ func (s *FeatureService) DeleteFeature(ctx context.Context, id int) error {
 	return nil
 }
 
+// * 获取特性引用预检信息（被哪些材料引用）
+func (s *FeatureService) GetFeatureReferences(ctx context.Context, featureID int) (*model.DeleteReferenceInfo, error) {
+	if _, err := s.store.GetFeatureByID(ctx, featureID, ""); err != nil {
+		return nil, err
+	}
+
+	total, err := s.store.CountMaterialsByFeature(ctx, featureID)
+	if err != nil {
+		return nil, err
+	}
+
+	samples, err := s.store.ListMaterialsByFeature(ctx, featureID, referenceSampleLimit)
+	if err != nil {
+		return nil, err
+	}
+
+	info := &model.DeleteReferenceInfo{
+		Total:   int(total),
+		Samples: samples,
+	}
+	if total > 0 {
+		info.Warnings = append(info.Warnings, "材料本身不会被删除，仅解除与该特性的关联")
+	}
+	return info, nil
+}
+
 // cleanupFeatureIcon 在无其他记录引用时删除特性上传的图标文件
 func (s *FeatureService) cleanupFeatureIcon(ctx context.Context, iconURL *string, excludeFeatureID int) {
 	if iconURL == nil || !strings.HasPrefix(*iconURL, "/uploads/") {
@@ -199,6 +225,34 @@ func (s *MaterialService) DeleteScheme(ctx context.Context, id int) error {
 		return store.ErrNotFound
 	}
 	return nil
+}
+
+// * 获取工艺方案引用预检信息（归属材料 + 删除影响）
+func (s *MaterialService) GetSchemeReferences(ctx context.Context, schemeID int) (*model.DeleteReferenceInfo, error) {
+	owner, isDefault, err := s.store.GetSchemeOwner(ctx, schemeID)
+	if err != nil {
+		return nil, err
+	}
+
+	info := &model.DeleteReferenceInfo{
+		Total:   0,
+		Samples: []model.ReferenceSample{},
+		Owners:  []model.ReferenceSample{*owner},
+	}
+
+	if isDefault {
+		info.Warnings = append(info.Warnings, "该方案是所属材料的默认方案，删除后该材料将没有默认方案")
+	}
+
+	siblings, err := s.store.CountMaterialSchemes(ctx, owner.ID)
+	if err != nil {
+		return nil, err
+	}
+	if siblings <= 1 {
+		info.Warnings = append(info.Warnings, "该方案是所属材料的唯一方案，删除后该材料将没有任何工艺方案")
+	}
+
+	return info, nil
 }
 
 // * 设置默认工艺

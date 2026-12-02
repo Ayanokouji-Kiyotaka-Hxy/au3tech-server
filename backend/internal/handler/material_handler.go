@@ -42,6 +42,7 @@ func (h *MaterialHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/materials/features", middleware.RequireAdmin(h.createFeature))
 	mux.HandleFunc("PUT /api/materials/features/{id}", middleware.RequireAdmin(h.updateFeature))
 	mux.HandleFunc("DELETE /api/materials/features/{id}", middleware.RequireAdmin(h.deleteFeature))
+	mux.HandleFunc("GET /api/materials/features/{id}/references", middleware.RequireAdmin(h.getFeatureReferences))
 
 	// 材料
 	mux.HandleFunc("POST /api/materials", middleware.RequireAdmin(h.createMaterial))
@@ -54,6 +55,7 @@ func (h *MaterialHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/materials/{id}/schemes", middleware.RequireAdmin(h.createScheme))
 	mux.HandleFunc("PUT /api/materials/schemes/{schemeId}", middleware.RequireAdmin(h.updateScheme))
 	mux.HandleFunc("DELETE /api/materials/schemes/{schemeId}", middleware.RequireAdmin(h.deleteScheme))
+	mux.HandleFunc("GET /api/materials/schemes/{schemeId}/references", middleware.RequireAdmin(h.getSchemeReferences))
 	mux.HandleFunc("PUT /api/materials/schemes/{schemeId}/default", middleware.RequireAdmin(h.setDefaultScheme))
 }
 
@@ -273,10 +275,26 @@ func (h *MaterialHandler) updateFeature(w http.ResponseWriter, r *http.Request) 
 	response.JSON(w, http.StatusOK, f)
 }
 
+// * 获取特性引用预检信息
+func (h *MaterialHandler) getFeatureReferences(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+
+	info, err := h.featureSvc.GetFeatureReferences(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "feature not found")
+			return
+		}
+		slog.Error("failed to get feature references", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	response.JSON(w, http.StatusOK, info)
+}
+
 // * 删除特性
 func (h *MaterialHandler) deleteFeature(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
-
 	if err := h.featureSvc.DeleteFeature(r.Context(), id); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			response.Error(w, http.StatusNotFound, "feature not found")
@@ -549,6 +567,23 @@ func (h *MaterialHandler) deleteScheme(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// * 获取工艺方案引用预检信息
+func (h *MaterialHandler) getSchemeReferences(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("schemeId"))
+
+	info, err := h.materialSvc.GetSchemeReferences(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "scheme not found")
+			return
+		}
+		slog.Error("failed to get scheme references", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	response.JSON(w, http.StatusOK, info)
 }
 
 // * 设置默认工艺

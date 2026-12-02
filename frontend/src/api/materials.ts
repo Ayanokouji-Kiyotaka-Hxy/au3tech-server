@@ -2,6 +2,7 @@ import { http } from '@/utils/request';
 import type { AxiosRequestConfig } from 'axios';
 import type {
   CategoryTreeQuery,
+  DeleteReferenceInfo,
   FeatureQuery,
   Material,
   MaterialCategory,
@@ -57,6 +58,11 @@ export function deleteFeature(id: number, config?: AxiosRequestConfig) {
   return http.delete<void>(`/materials/features/${id}`, config);
 }
 
+/** 删除前引用预检：该特性被哪些材料引用 */
+export function getFeatureReferences(id: number, config?: AxiosRequestConfig) {
+  return http.get<DeleteReferenceInfo>(`/materials/features/${id}/references`, undefined, config);
+}
+
 // ---------- 材料 ----------
 export function listMaterials(params?: MaterialQuery) {
   return http.get<PageResult<Material>>('/materials', params);
@@ -89,6 +95,11 @@ export function updateScheme(schemeId: number, data: MaterialSchemePayload) {
 
 export function deleteScheme(schemeId: number) {
   return http.delete<void>(`/materials/schemes/${schemeId}`);
+}
+
+/** 删除前引用预检：方案的归属材料与删除影响 */
+export function getSchemeReferences(schemeId: number, config?: AxiosRequestConfig) {
+  return http.get<DeleteReferenceInfo>(`/materials/schemes/${schemeId}/references`, undefined, config);
 }
 
 export function setDefaultScheme(schemeId: number) {

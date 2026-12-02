@@ -13,6 +13,7 @@ import {
   OverflowTooltip,
 } from '@/components';
 import type { MaterialFeature, MaterialFeaturePayload } from '@/types';
+import { confirmDeleteWithReferences, sumReferences } from '@/utils/delete-reference';
 import { formatTime, localeLabel } from '@/utils/tools';
 import type { ExportColumn } from '@/utils/export';
 import {
@@ -171,15 +172,17 @@ const goI18n = (row: MaterialFeature) => {
 // ! ----- 删除 -----
 //#region
 const onDelete = async (row: MaterialFeature) => {
-  try {
-    await ElMessageBox.confirm(`确认删除特性 [${row.content}] ?`, '删除确认', {
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
-      type: 'warning',
-    });
-  } catch {
-    return;
-  }
+  // 删除前预检：展示被引用的材料数量与位置
+  const confirmed = await confirmDeleteWithReferences(
+    () => materialsApi.getFeatureReferences(row.id),
+    {
+      entity: '特性',
+      name: row.content,
+      refLabel: '材料',
+      impact: '删除后关联将被解除',
+    },
+  );
+  if (!confirmed) return;
 
   proTableRef.value?.setRowLoading(row.id, true);
   try {
@@ -227,9 +230,16 @@ const onBatchDelete = async (selected: MaterialFeature[]) => {
   if (selected.length === 0 || batchDeleting.value) return;
   if (!checkBatchLimit('删除', selected.length, '特性')) return;
 
+  // 批量预检：汇总这些特性涉及的引用关联总数
+  const refTotal = await sumReferences(
+    selected.map((row) => () => materialsApi.getFeatureReferences(row.id, { slient: true })),
+  );
+  const impact =
+    refTotal > 0 ? `删除后将解除 ${refTotal} 条特性与材料的引用关联。` : '删除后不影响现有材料。';
+
   try {
     await ElMessageBox.confirm(
-      `确认删除选中的 ${selected.length} 个特性？此操作不可撤销。`,
+      `确认删除选中的 ${selected.length} 个特性？${impact}此操作不可撤销。`,
       '批量删除确认',
       {
         confirmButtonText: '删除',

@@ -73,6 +73,32 @@ func (s *AssetService) UpdateTag(ctx context.Context, tag *model.AssetTag) (*mod
 	return tag, nil
 }
 
+// * 获取标签引用预检信息（被哪些素材引用）
+func (s *AssetService) GetTagReferences(ctx context.Context, tagID int) (*model.DeleteReferenceInfo, error) {
+	if _, err := s.store.GetTagByID(ctx, tagID, ""); err != nil {
+		return nil, err
+	}
+
+	total, err := s.store.CountAssetsByTag(ctx, tagID)
+	if err != nil {
+		return nil, err
+	}
+
+	samples, err := s.store.ListAssetsByTag(ctx, tagID, referenceSampleLimit)
+	if err != nil {
+		return nil, err
+	}
+
+	info := &model.DeleteReferenceInfo{
+		Total:   int(total),
+		Samples: samples,
+	}
+	if total > 0 {
+		info.Warnings = append(info.Warnings, "素材本身不会被删除，仅解除与该标签的关联")
+	}
+	return info, nil
+}
+
 // ! ----- 素材相关 -----
 
 // * 创建素材

@@ -5,6 +5,7 @@ import type {
   AssetTag,
   AssetTagPayload,
   AssetTagQuery,
+  DeleteReferenceInfo,
   DesignAsset,
   DesignAssetPayload,
   PageResult,
@@ -57,4 +58,9 @@ export function updateTag(id: number, data: AssetTagPayload) {
 
 export function deleteTag(id: number, config?: AxiosRequestConfig) {
   return http.delete<void>(`/assets/tags/${id}`, config);
+}
+
+/** 删除前引用预检：该标签被哪些素材引用 */
+export function getTagReferences(id: number, config?: AxiosRequestConfig) {
+  return http.get<DeleteReferenceInfo>(`/assets/tags/${id}/references`, undefined, config);
 }

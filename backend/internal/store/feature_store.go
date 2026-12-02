@@ -15,6 +15,10 @@ type FeatureStore interface {
 	UpdateFeature(ctx context.Context, feature *model.MaterialFeature) error
 	DeleteFeature(ctx context.Context, featureID int) (bool, error)
 	CountUploadFileReferences(ctx context.Context, fileURL string, excludeFeatureID int) (int64, error)
+
+	// * 引用预检
+	CountMaterialsByFeature(ctx context.Context, featureID int) (int64, error)
+	ListMaterialsByFeature(ctx context.Context, featureID int, limit int) ([]model.ReferenceSample, error)
 }
 
 var _ FeatureStore = (*MySQLStore)(nil)
@@ -235,4 +239,28 @@ func (s *MySQLStore) CountUploadFileReferences(ctx context.Context, fileURL stri
 		excludeFeatureID, fileURL, fileURL, fileURL, fileURL, fileURL,
 	).Scan(&count).Error
 	return count, err
+}
+
+// * 统计引用该特性的材料数量
+func (s *MySQLStore) CountMaterialsByFeature(ctx context.Context, featureID int) (int64, error) {
+	var count int64
+	err := s.gormDB.WithContext(ctx).
+		Table("material_material_features").
+		Where("feature_id = ?", featureID).
+		Count(&count).Error
+	return count, err
+}
+
+// * 列出引用该特性的材料（最多 limit 条）
+func (s *MySQLStore) ListMaterialsByFeature(ctx context.Context, featureID int, limit int) ([]model.ReferenceSample, error) {
+	samples := make([]model.ReferenceSample, 0)
+	err := s.gormDB.WithContext(ctx).
+		Table("material_material_features AS mmf").
+		Select("m.id AS id, m.name AS name").
+		Joins("JOIN materials AS m ON m.id = mmf.material_id").
+		Where("mmf.feature_id = ?", featureID).
+		Order("m.id DESC").
+		Limit(limit).
+		Scan(&samples).Error
+	return samples, err
 }

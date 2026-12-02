@@ -18,6 +18,10 @@ type AssetStore interface {
 	DeleteTag(ctx context.Context, id int) (bool, error)
 	UpdateTag(ctx context.Context, tag *model.AssetTag) error
 
+	// * 引用预检
+	CountAssetsByTag(ctx context.Context, tagID int) (int64, error)
+	ListAssetsByTag(ctx context.Context, tagID int, limit int) ([]model.ReferenceSample, error)
+
 	// * 素材
 	CreateAsset(ctx context.Context, asset *model.DesignAsset) error
 	ListAssets(ctx context.Context, tagIDs []int, assetType, keyword, locale, tagMatch, searchFields string, page, size int, sortBy, sortOrder string) ([]model.DesignAsset, int, error)
@@ -242,6 +246,30 @@ func (s *MySQLStore) DeleteTag(ctx context.Context, id int) (bool, error) {
 	}
 	affected, _ := res.RowsAffected()
 	return affected > 0, nil
+}
+
+// * 统计引用该标签的素材数量
+func (s *MySQLStore) CountAssetsByTag(ctx context.Context, tagID int) (int64, error) {
+	var count int64
+	err := s.gormDB.WithContext(ctx).
+		Table("design_asset_tags").
+		Where("tag_id = ?", tagID).
+		Count(&count).Error
+	return count, err
+}
+
+// * 列出引用该标签的素材（最多 limit 条）
+func (s *MySQLStore) ListAssetsByTag(ctx context.Context, tagID int, limit int) ([]model.ReferenceSample, error) {
+	samples := make([]model.ReferenceSample, 0)
+	err := s.gormDB.WithContext(ctx).
+		Table("design_asset_tags AS dat").
+		Select("a.id AS id, a.name AS name").
+		Joins("JOIN design_assets AS a ON a.id = dat.asset_id").
+		Where("dat.tag_id = ?", tagID).
+		Order("a.id DESC").
+		Limit(limit).
+		Scan(&samples).Error
+	return samples, err
 }
 
 // * 更新标签

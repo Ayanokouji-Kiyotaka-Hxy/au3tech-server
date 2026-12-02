@@ -30,6 +30,7 @@ func (h *AssetHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/assets/tags", middleware.RequireAdmin(h.createTag))
 	mux.HandleFunc("DELETE /api/assets/tags/{id}", middleware.RequireAdmin(h.deleteTag))
 	mux.HandleFunc("PUT /api/assets/tags/{id}", middleware.RequireAdmin(h.updateTag))
+	mux.HandleFunc("GET /api/assets/tags/{id}/references", middleware.RequireAdmin(h.getTagReferences))
 
 	// * 素材
 	mux.HandleFunc("GET /api/assets", h.listAssets)
@@ -94,6 +95,28 @@ func (h *AssetHandler) getTagByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, http.StatusOK, tag)
+}
+
+// * 获取标签引用预检信息
+func (h *AssetHandler) getTagReferences(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+
+	info, err := h.svc.GetTagReferences(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			response.Error(w, http.StatusNotFound, "tag not found")
+			return
+		}
+		slog.Error("failed to get tag references", "error", err)
+		response.Error(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+
+	response.JSON(w, http.StatusOK, info)
 }
 
 // * 删除标签

@@ -28,6 +28,10 @@ type MaterialStore interface {
 	UpdateScheme(ctx context.Context, s *model.MaterialScheme) error
 	DeleteScheme(ctx context.Context, id int) (bool, error)
 	SetDefaultScheme(ctx context.Context, id int) error
+
+	// * 引用预检
+	GetSchemeOwner(ctx context.Context, schemeID int) (*model.ReferenceSample, bool, error)
+	CountMaterialSchemes(ctx context.Context, materialID int) (int64, error)
 }
 
 var _ MaterialStore = (*MySQLStore)(nil)
@@ -546,6 +550,38 @@ func (s *MySQLStore) DeleteScheme(ctx context.Context, id int) (bool, error) {
 	}
 	affected, _ := res.RowsAffected()
 	return affected > 0, nil
+}
+
+// * 查询方案归属的材料与是否为默认方案
+func (s *MySQLStore) GetSchemeOwner(ctx context.Context, schemeID int) (*model.ReferenceSample, bool, error) {
+	var owner model.ReferenceSample
+	var isDefault bool
+	err := s.db.QueryRowContext(
+		ctx,
+		`SELECT m.id, m.name, COALESCE(s.is_default, 0)
+		FROM material_schemes s
+		JOIN materials m ON m.id = s.material_id
+		WHERE s.id = ?`,
+		schemeID,
+	).Scan(&owner.ID, &owner.Name, &isDefault)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, false, ErrNotFound
+		}
+		return nil, false, err
+	}
+	return &owner, isDefault, nil
+}
+
+// * 统计材料下的方案数量
+func (s *MySQLStore) CountMaterialSchemes(ctx context.Context, materialID int) (int64, error) {
+	var count int64
+	err := s.db.QueryRowContext(
+		ctx,
+		"SELECT COUNT(*) FROM material_schemes WHERE material_id = ?",
+		materialID,
+	).Scan(&count)
+	return count, err
 }
 
 // * 设置默认方案

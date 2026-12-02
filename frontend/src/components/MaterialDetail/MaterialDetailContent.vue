@@ -13,6 +13,7 @@ import type {
   MaterialSchemePayload,
 } from '@/types';
 import { configsApi, materialsApi } from '@/api';
+import { confirmDeleteWithReferences } from '@/utils/delete-reference';
 import { formatTime } from '@/utils/tools';
 
 interface Props {
@@ -180,15 +181,17 @@ function openEditScheme(s: MaterialScheme) {
 }
 
 async function onDeleteScheme(s: MaterialScheme) {
-  try {
-    await ElMessageBox.confirm(`确认删除方案「${s.schemeName}」？`, '删除确认', {
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
-      type: 'warning',
-    });
-  } catch {
-    return;
-  }
+  // 删除前预检：展示归属材料与删除影响（默认方案 / 唯一方案）
+  const confirmed = await confirmDeleteWithReferences(
+    () => materialsApi.getSchemeReferences(s.id),
+    {
+      entity: '方案',
+      name: s.schemeName || `#${s.id}`,
+      ownerLabel: '材料',
+    },
+  );
+  if (!confirmed) return;
+
   await materialsApi.deleteScheme(s.id);
   ElMessage.success('删除成功');
   await loadMaterial();

@@ -11,6 +11,7 @@ import {
 } from '@/components';
 import type { AssetTag, AssetTagPayload } from '@/types';
 import { checkBatchLimit, runBatch, showBatchResult, type BatchFailure } from '@/utils/batch';
+import { confirmDeleteWithReferences } from '@/utils/delete-reference';
 import { formatTime, localeLabel } from '@/utils/tools';
 import type { ExportColumn } from '@/utils/export';
 import {
@@ -123,15 +124,18 @@ const onRowAction = (command: string, row: AssetTag) => {
 
 // ! ----- 删除 -----
 const onDelete = async (row: AssetTag) => {
-  try {
-    await ElMessageBox.confirm(
-      `确认删除标签「${row.name}」？引用该标签的素材将失去此标签关联。`,
-      '删除确认',
-      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' },
-    );
-  } catch {
-    return;
-  }
+  // 删除前预检：展示被引用的素材数量与位置
+  const confirmed = await confirmDeleteWithReferences(
+    () => assetsApi.getTagReferences(row.id),
+    {
+      entity: '标签',
+      name: row.name,
+      refLabel: '素材',
+      impact: '删除后关联将被解除',
+    },
+  );
+  if (!confirmed) return;
+
   proTableRef.value?.setRowLoading(row.id, true);
   try {
     await assetsApi.deleteTag(row.id);
@@ -177,9 +181,14 @@ const onBatchDelete = async (selected: AssetTag[]) => {
   if (selected.length === 0 || batchDeleting.value) return;
   if (!checkBatchLimit('删除', selected.length, '标签')) return;
 
+  // 批量预检：标签行已带素材个数，直接汇总引用关联总数（无需额外请求）
+  const refTotal = selected.reduce((sum, row) => sum + (row.assetCount ?? 0), 0);
+  const impact =
+    refTotal > 0 ? `删除后将解除 ${refTotal} 条标签与素材的引用关联。` : '删除后不影响现有素材。';
+
   try {
     await ElMessageBox.confirm(
-      `确认删除选中的 ${selected.length} 个标签？引用这些标签的素材将失去关联。`,
+      `确认删除选中的 ${selected.length} 个标签？${impact}`,
       '批量删除确认',
       { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' },
     );
