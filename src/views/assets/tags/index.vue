@@ -261,7 +261,7 @@ const goI18n = (row: AssetTag) => {
       </template>
 
       <template #col-locale="{ row }">
-        <el-space v-if="row.locale && row.locale.length > 0" :size="4" wrap>
+        <el-space v-if="row.locale && row.locale.length > 0" :size="4">
           <el-tag v-for="loc in row.locale" :key="loc" size="small" effect="plain" type="primary">
             {{ localeLabel(loc) }}
           </el-tag>

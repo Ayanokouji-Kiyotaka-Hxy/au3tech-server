@@ -11,7 +11,13 @@ import {
 } from '@element-plus/icons-vue';
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import * as materialsApi from '@/api/materials';
-import { BatchActionBar, EmptyState, FilterChips, FormDialog, type FormField } from '@/components';
+import {
+  BatchActionBar,
+  EmptyState,
+  FilterChips,
+  FormDialog,
+  type FormField,
+} from '@/components';
 import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
 import {
   checkBatchLimit,
@@ -394,7 +400,7 @@ onMounted(loadTree);
         <el-table-column prop="name" label="分类名称" min-width="100" />
         <el-table-column label="国际化" width="160">
           <template #default="{ row }: { row: MaterialCategory }">
-            <el-space v-if="row.locale && row.locale.length > 0" :size="4" wrap>
+            <el-space v-if="row.locale && row.locale.length > 0" :size="4">
               <el-tag
                 v-for="loc in row.locale"
                 :key="loc"

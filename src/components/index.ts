@@ -12,4 +12,5 @@ export * from './ImportTemplateDialog';
 export * from './JsonEditor';
 export * from './ProTable';
 export * from './OverflowTooltip';
+export * from './TagList';
 export * from './UploadButton';

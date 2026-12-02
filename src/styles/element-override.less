@@ -310,3 +310,81 @@ html[data-theme='dark'] .el-empty {
   --el-empty-fill-color-8: #373e4d;
   --el-empty-fill-color-9: #3a4150;
 }
+
+// 表格单元格统一单行显示，超长以省略号截断（配合 show-overflow-tooltip 查看完整内容），
+// 避免多行文本把行高撑开；空状态单元格不参与，保持原有排版
+.el-table .cell {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.el-table__empty-text {
+  white-space: normal;
+}
+
+// 深色模式：语义色的浅色阶改为半透明混合，标签、提示块等大面积色块不再刺眼
+html[data-theme='dark'] {
+  --el-color-primary-light-9: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  --el-color-primary-light-8: color-mix(in srgb, var(--color-primary) 24%, transparent);
+  --el-color-success-light-9: color-mix(in srgb, var(--el-color-success) 12%, transparent);
+  --el-color-success-light-8: color-mix(in srgb, var(--el-color-success) 24%, transparent);
+  --el-color-warning-light-9: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
+  --el-color-warning-light-8: color-mix(in srgb, var(--el-color-warning) 24%, transparent);
+  --el-color-danger-light-9: color-mix(in srgb, var(--el-color-danger) 12%, transparent);
+  --el-color-danger-light-8: color-mix(in srgb, var(--el-color-danger) 24%, transparent);
+  --el-color-info-light-9: color-mix(in srgb, var(--el-color-info) 12%, transparent);
+  --el-color-info-light-8: color-mix(in srgb, var(--el-color-info) 24%, transparent);
+}
+
+// tooltip 气泡：Element Plus 的 tooltip 默认是深色气泡（is-dark），
+// 在浅色主题下与页面风格割裂、在深色主题下又会变成亮底，文字对比都不理想，
+// 这里统一改用容器表面色 + 主题文本色
+html[data-theme='light'] .el-popper.is-dark,
+html[data-theme='dark'] .el-popper.is-dark {
+  --el-popper-bg-color-dark: var(--color-bg-elevated);
+  --el-popover-bg-color: var(--color-bg-elevated);
+  --el-popover-border-color: var(--color-border-light);
+  background: var(--color-bg-elevated);
+  border-color: var(--color-border-light);
+  color: var(--color-text-primary);
+
+  .el-popper__arrow::before {
+    background: var(--color-bg-elevated);
+    border-color: var(--color-border-light);
+  }
+}
+
+// 标签折叠面板（TagList 的 hover 详情，弹层挂载在 body 上，需要全局样式）
+html[data-theme='light'] .el-popper.tag-list-tooltip,
+html[data-theme='dark'] .el-popper.tag-list-tooltip {
+  font-size: @font-size-sm;
+  line-height: 1.6;
+  padding: @spacing-sm @spacing-md;
+  max-width: 320px;
+
+  // 一行只显示一个标签
+  .tag-list__panel {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: @spacing-xs;
+    max-height: 320px;
+    overflow-y: auto;
+  }
+
+  // 面板内标签：实心底 + 白字，保证任何主题下都清晰；长文案允许换行
+  .el-tag {
+    max-width: 100%;
+    height: auto;
+    padding: 2px @spacing-sm;
+    line-height: 1.5;
+
+    > span {
+      white-space: normal;
+      word-break: break-word;
+      overflow: visible;
+      text-overflow: clip;
+    }
+  }
+}

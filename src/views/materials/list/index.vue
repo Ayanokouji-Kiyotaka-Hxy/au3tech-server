@@ -6,10 +6,12 @@ import {
   FormDialog,
   ListExport,
   ProTable,
+  TagList,
   type FormField,
   type ProTableColumn,
   type SearchField,
   type SearchOption,
+  type TagListItem,
 } from '@/components';
 import { getDictLabel } from '@/constants/dict';
 import { useAuthStore } from '@/stores';
@@ -110,6 +112,14 @@ const loadFeatures = async () => {
 const proTableRef = useTemplateRef('proTableRef');
 const listExportRef = useTemplateRef('listExportRef');
 
+/** 特性标签：最多展示 2 个，其余折叠为 +N，hover 查看全部 */
+const featureTagItems = (row: Material): TagListItem[] =>
+  (row.featureIds ?? []).map((fid) => ({
+    key: fid,
+    label: featureMap.value.get(fid) ?? `#${fid}`,
+    type: 'success' as const,
+  }));
+
 const columns: ProTableColumn<Material>[] = [
   { type: 'index', label: '#', width: 40, align: 'center' },
   { prop: 'name', label: '材料名称', minWidth: 150, showOverflowTooltip: true },
@@ -117,8 +127,7 @@ const columns: ProTableColumn<Material>[] = [
   {
     prop: 'thicknessMm',
     label: '厚度',
-    width: 100,
-    align: 'right',
+    width: 80,
     formatter: (r) => (r.thicknessMm != null ? `${r.thicknessMm} mm` : '—'),
   },
   {
@@ -127,7 +136,7 @@ const columns: ProTableColumn<Material>[] = [
     width: 100,
     formatter: (r) => categoryMap.value.get(r.categoryId) ?? `#${r.categoryId}`,
   },
-  { prop: 'featureIds', label: '特性', minWidth: 300, slot: 'features' },
+  { prop: 'featureIds', label: '特性', minWidth: 400, slot: 'features' },
   {
     prop: 'schemeCount',
     label: '方案',
@@ -451,25 +460,14 @@ onMounted(() => {
         </BatchActionBar>
       </template>
 
-      <!-- 特性列 -->
+      <!-- 特性列：最多 2 个标签，其余折叠为 +N，hover 展示全部 -->
       <template #col-features="{ row }">
-        <el-space v-if="row.featureIds && row.featureIds.length > 0" :size="4" wrap>
-          <el-tag
-            v-for="fid in row.featureIds"
-            :key="fid"
-            size="small"
-            effect="plain"
-            type="success"
-          >
-            {{ featureMap.get(fid) ?? `${fid}` }}
-          </el-tag>
-        </el-space>
-        <span v-else class="placeholder">-</span>
+        <TagList :items="featureTagItems(row)" :max="2" />
       </template>
 
       <!-- 多语言列 -->
       <template #col-locale="{ row }">
-        <el-space v-if="row.locale && row.locale.length > 0" :size="4" wrap>
+        <el-space v-if="row.locale && row.locale.length > 0" :size="4">
           <el-tag v-for="loc in row.locale" :key="loc" size="small" effect="plain" type="primary">
             {{ getDictLabel('locale', loc, loc) }}
           </el-tag>

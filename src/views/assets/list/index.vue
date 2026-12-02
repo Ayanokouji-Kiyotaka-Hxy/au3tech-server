@@ -70,6 +70,7 @@ const tagOptions = computed(() => tagList.value.map((t) => ({ label: t.name, val
 // ! ----- ProTable 配置 -----
 //#region
 const proTableRef = useTemplateRef('proTableRef');
+
 const columns: ProTableColumn<DesignAsset>[] = [
   { type: 'index', label: '#', width: 40, align: 'center' },
   { prop: 'thumbnail', label: '缩略图', width: 90, align: 'center', slot: 'thumbnail' },
@@ -795,7 +796,7 @@ onMounted(() => {
 
       <!-- 标签列 -->
       <template #col-tags="{ row }">
-        <el-space v-if="row.tagIds && row.tagIds.length > 0" :size="4" wrap>
+        <el-space v-if="row.tagIds && row.tagIds.length > 0" :size="4">
           <el-tag v-for="tid in row.tagIds" :key="tid" size="small" effect="plain" type="info">
             {{ tagList.find((t) => t.id === tid)?.name ?? `#${tid}` }}
           </el-tag>
@@ -804,7 +805,7 @@ onMounted(() => {
       </template>
 
       <template #col-locale="{ row }">
-        <el-space v-if="row.locale && row.locale.length > 0" :size="4" wrap>
+        <el-space v-if="row.locale && row.locale.length > 0" :size="4">
           <el-tag v-for="loc in row.locale" :key="loc" size="small" effect="plain" type="primary">
             {{ localeLabel(loc) }}
           </el-tag>
