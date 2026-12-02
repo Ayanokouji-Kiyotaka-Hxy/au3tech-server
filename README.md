@@ -15,6 +15,28 @@ docker-compose.yml
 
 ## 本地开发
 
+### 使用 VS Code 独立终端启动
+
+在 VS Code 中按 `Ctrl+Shift+B`，默认运行 `dev: all`：
+
+- `dev: all`：同时启动前后端，每个服务使用独立终端
+- `dev: backend`：仅启动后端
+- `dev: frontend`：仅启动前端
+
+该任务会同时启动：
+
+- 后端：`http://localhost:8080`
+- 前端：`http://localhost:5173`
+
+如需单独启动一个服务，按 `Ctrl+Shift+P`，运行 **Tasks: Run Task**，再选择 `dev: backend` 或 `dev: frontend`。
+
+前端首次运行前需要安装依赖：
+
+```powershell
+cd frontend
+pnpm install
+```
+
 ### 后端
 
 ```powershell

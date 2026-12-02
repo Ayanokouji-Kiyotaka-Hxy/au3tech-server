@@ -32,6 +32,8 @@ lerna-debug.log*
 *.local
 .idea/
 .vscode/
+!.vscode/
+!.vscode/tasks.json
 *.swp
 *.suo
 *.ntvs*
