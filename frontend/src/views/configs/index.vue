@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
-import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
-import { Delete, Download, Edit, MoreFilled, Plus, Refresh } from '@element-plus/icons-vue';
+import { ref, useTemplateRef } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { Delete, Download, Edit, MoreFilled, Plus } from '@element-plus/icons-vue';
 import {
   BatchActionBar,
-  EmptyState,
-  FilterChips,
   FormDialog,
   JsonEditor,
   ListExport,
+  ProTable,
+  type ProTableColumn,
+  type SearchField,
 } from '@/components';
 import type { FormField } from '@/components/FormDialog/types';
 import * as configsApi from '@/api/configs';
@@ -16,18 +17,48 @@ import { checkBatchLimit, runBatch, showBatchResult, type BatchFailure } from '@
 import type { MachineConfig, MachineConfigPayload } from '@/types';
 import { formatTime } from '@/utils/tools';
 import type { ExportColumn } from '@/utils/export';
-import { useUrlQueryState } from '@/composables/useUrlQueryState';
 
-// ! ----- 列表 -----
-const loading = ref(false);
-const rows = ref<MachineConfig[]>([]);
-const { state: urlState } = useUrlQueryState(['keyword']);
-
-watch(
-  () => urlState.keyword,
-  () => clearSelection(),
-);
+// ! ----- ProTable -----
+const proTableRef = useTemplateRef('proTableRef');
 const listExportRef = useTemplateRef('listExportRef');
+const dialogRef = useTemplateRef('dialogRef');
+
+const columns: ProTableColumn<MachineConfig>[] = [
+  { type: 'index', label: '#', width: 40, align: 'center' },
+  { prop: 'machineId', label: '机器 ID', width: 150, slot: 'machineId' },
+  { prop: 'machineName', label: '设备名称', minWidth: 160, showOverflowTooltip: true },
+  { prop: 'createdAt', label: '创建时间', width: 150, formatter: (r) => formatTime(r.createdAt) },
+  { prop: 'updatedAt', label: '更新时间', width: 150, formatter: (r) => formatTime(r.updatedAt) },
+  { label: '操作', width: 200, fixed: 'right', align: 'center', slot: 'actions' },
+];
+
+const searchFields: SearchField[] = [
+  { prop: 'keyword', label: '关键词', type: 'input', placeholder: '机器 ID / 机型名称' },
+];
+
+/**
+ * 后端暂未提供分页与搜索接口（GET /api/configs 返回全量），
+ * 这里一次取回全量后在前端完成关键词过滤与分页，返回结构与 ProTable 约定一致。
+ */
+const requestConfigs = async (params: { keyword?: string; page: number; size: number }) => {
+  const all = await configsApi.listConfigs();
+  const keyword = (params.keyword ?? '').trim().toLowerCase();
+  const filtered = keyword
+    ? all.filter((row) =>
+        [row.machineId, row.machineName].some((value) =>
+          (value ?? '').toLowerCase().includes(keyword),
+        ),
+      )
+    : all;
+  const start = (params.page - 1) * params.size;
+  return {
+    data: filtered.slice(start, start + params.size),
+    total: filtered.length,
+    page: params.page,
+    size: params.size,
+  };
+};
+
 const exportColumns: ExportColumn<MachineConfig>[] = [
   { key: 'machineId', title: '机器 ID' },
   { key: 'machineName', title: '设备名称' },
@@ -35,59 +66,10 @@ const exportColumns: ExportColumn<MachineConfig>[] = [
   { key: 'updatedAt', title: '更新时间', value: (row) => formatTime(row.updatedAt) },
 ];
 
-const loadConfigs = async () => {
-  loading.value = true;
-  try {
-    rows.value = await configsApi.listConfigs();
-  } catch {
-    rows.value = [];
-  } finally {
-    loading.value = false;
-  }
-};
-
-const visibleRows = computed(() => {
-  const keyword = urlState.keyword.trim().toLowerCase();
-  if (!keyword) return rows.value;
-  return rows.value.filter((row) =>
-    [row.machineId, row.machineName].some((value) => (value ?? '').toLowerCase().includes(keyword)),
-  );
-});
-
-const filterChips = computed(() =>
-  urlState.keyword ? [{ prop: 'keyword', label: '关键词', text: urlState.keyword }] : [],
-);
-
-const clearKeyword = () => {
-  urlState.keyword = '';
-};
-
-// ! ----- 多选与批量删除 -----
+// ! ----- 批量删除 -----
 //#region
-const tableRef = useTemplateRef<TableInstance>('tableRef');
-const selectedRows = ref<MachineConfig[]>([]);
 const batchDeleting = ref(false);
 const batchDeleteFailures = ref<BatchFailure<MachineConfig>[]>([]);
-
-const handleSelectionChange = (rows: MachineConfig[]) => {
-  selectedRows.value = rows;
-};
-
-const getCurrentForExport = () => {
-  if (loading.value) throw new Error('列表正在加载，请稍后导出');
-  return visibleRows.value;
-};
-
-const getSelectedForExport = () => {
-  if (loading.value) throw new Error('列表正在加载，请稍后导出');
-  const keys = new Set(selectedRows.value.map((row) => row.machineId));
-  return visibleRows.value.filter((row) => keys.has(row.machineId));
-};
-
-const clearSelection = () => {
-  selectedRows.value = [];
-  tableRef.value?.clearSelection?.();
-};
 
 const executeBatchDelete = async (items: MachineConfig[]) => {
   const result = await runBatch(
@@ -97,8 +79,8 @@ const executeBatchDelete = async (items: MachineConfig[]) => {
   );
 
   batchDeleteFailures.value = result.failed;
-  clearSelection();
-  await loadConfigs();
+  proTableRef.value?.clearSelection();
+  await proTableRef.value?.refresh();
   await showBatchResult(
     '删除',
     result,
@@ -115,13 +97,13 @@ const retryBatchDelete = async () => {
   await executeBatchDelete(items);
 };
 
-const onBatchDelete = async () => {
-  if (selectedRows.value.length === 0 || batchDeleting.value) return;
-  if (!checkBatchLimit('删除', selectedRows.value.length, '机器配置')) return;
+const onBatchDelete = async (selected: MachineConfig[]) => {
+  if (selected.length === 0 || batchDeleting.value) return;
+  if (!checkBatchLimit('删除', selected.length, '机器配置')) return;
 
   try {
     await ElMessageBox.confirm(
-      `确认删除选中的 ${selectedRows.value.length} 台机器配置？该操作不可恢复。`,
+      `确认删除选中的 ${selected.length} 台机器配置？该操作不可恢复。`,
       '批量删除确认',
       { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' },
     );
@@ -131,7 +113,7 @@ const onBatchDelete = async () => {
 
   batchDeleting.value = true;
   try {
-    await executeBatchDelete(selectedRows.value);
+    await executeBatchDelete(selected);
   } finally {
     batchDeleting.value = false;
   }
@@ -139,8 +121,6 @@ const onBatchDelete = async () => {
 //#endregion
 
 // ! ----- 表单 -----
-const dialogRef = useTemplateRef('dialogRef');
-
 const fields: FormField[] = [
   {
     prop: 'machineId',
@@ -192,9 +172,10 @@ const onSubmit = async (
   // create / edit 都走 PUT upsert
   if (ctx.mode === 'create') await configsApi.createConfig(data);
   else if (ctx.original) await configsApi.updateConfig(ctx.original.machineId, payload);
-  await loadConfigs();
+  await proTableRef.value?.refresh();
 };
 
+// ! ----- 删除 -----
 const onDelete = async (row: MachineConfig) => {
   try {
     await ElMessageBox.confirm(
@@ -205,124 +186,96 @@ const onDelete = async (row: MachineConfig) => {
   } catch {
     return;
   }
-  await configsApi.deleteConfig(row.machineId);
-  ElMessage.success('删除成功');
-  await loadConfigs();
+  proTableRef.value?.setRowLoading(row.machineId, true);
+  try {
+    await configsApi.deleteConfig(row.machineId);
+    ElMessage.success('删除成功');
+  } finally {
+    proTableRef.value?.setRowLoading(row.machineId, false);
+  }
+  await proTableRef.value?.refresh();
 };
-
-onMounted(loadConfigs);
 </script>
 
 <template>
   <div class="configs-page">
-    <el-card>
-      <template #header>
-        <div class="header">
-          <span>机器配置管理（{{ visibleRows.length }} / {{ rows.length }} 台）</span>
-          <div class="header-actions">
-            <el-input
-              v-model="urlState.keyword"
-              placeholder="搜索机型 ID / 名称"
-              clearable
-              style="width: 200px"
-            />
-            <ListExport
-              ref="listExportRef"
-              entity="机器配置"
-              storage-key="configs.list.export"
-              current-label="当前列表"
-              :columns="exportColumns"
-              :get-current-rows="getCurrentForExport"
-              :get-selected-rows="getSelectedForExport"
-              :disabled="loading || batchDeleting"
-            />
-            <el-button :icon="Refresh" :loading="loading" @click="loadConfigs">刷新</el-button>
-            <el-button type="primary" :icon="Plus" @click="openCreate">新增配置</el-button>
-          </div>
-        </div>
+    <pro-table
+      ref="proTableRef"
+      :columns="columns"
+      :request="requestConfigs"
+      :search-fields="searchFields"
+      :selectable="true"
+      :cross-page-selection="false"
+      row-key="machineId"
+      :sync-url="true"
+      show-filter-chips
+    >
+      <!-- 空态操作 -->
+      <template #empty-actions="{ type }">
+        <el-button v-if="type === 'empty'" type="primary" :icon="Plus" @click="openCreate">
+          新增配置
+        </el-button>
       </template>
 
-      <FilterChips :items="filterChips" @remove="clearKeyword" @clear="clearKeyword" />
+      <!-- 工具栏 -->
+      <template #toolbar>
+        <el-button type="primary" :icon="Plus" @click="openCreate">新增配置</el-button>
+      </template>
 
-      <BatchActionBar
-        v-if="selectedRows.length > 0"
-        :count="selectedRows.length"
-        :loading="batchDeleting"
-        @clear="clearSelection"
-      >
-        <el-button
-          text
-          type="primary"
-          :icon="Download"
-          :disabled="loading || batchDeleting"
-          @click="listExportRef?.openSelected()"
-        >
-          导出选中
-        </el-button>
-        <el-button
-          text
-          type="danger"
-          :icon="Delete"
-          :loading="batchDeleting"
-          @click="onBatchDelete"
-        >
-          批量删除
-        </el-button>
-      </BatchActionBar>
-
-      <el-table
-        ref="tableRef"
-        v-loading="loading"
-        :data="visibleRows"
-        row-key="machineId"
-        :max-height="'max(280px, calc(100vh - 300px))'"
-        stripe
-        @selection-change="handleSelectionChange"
-      >
-        <template #empty>
-          <EmptyState :type="urlState.keyword ? 'no-result' : 'empty'">
-            <template #actions>
-              <el-button v-if="urlState.keyword" @click="clearKeyword">重置关键词</el-button>
-              <el-button v-else type="primary" :icon="Plus" @click="openCreate">
-                新增配置
-              </el-button>
-            </template>
-          </EmptyState>
-        </template>
-
-        <el-table-column type="selection" width="48" fixed="left" />
-        <el-table-column prop="machineId" label="机器 ID" width="150">
-          <template #default="{ row }">
-            <span class="machine-id">{{ row.machineId }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column
-          prop="machineName"
-          label="设备名称"
-          min-width="160"
-          show-overflow-tooltip
+      <template #toolbar-extra>
+        <ListExport
+          ref="listExportRef"
+          entity="机器配置"
+          storage-key="configs.list.export"
+          :columns="exportColumns"
+          :get-current-rows="() => proTableRef?.getCurrentRows() ?? []"
+          :get-selected-rows="() => proTableRef?.getSelectionInListOrder() ?? []"
+          :disabled="batchDeleting"
         />
-        <el-table-column label="创建时间" width="150">
-          <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
-        </el-table-column>
-        <el-table-column label="更新时间" width="150">
-          <template #default="{ row }">{{ formatTime(row.updatedAt) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right" align="center">
-          <template #default="{ row }">
-            <el-button text type="warning" :icon="Edit" @click="openEdit(row)">编辑</el-button>
-            <el-dropdown trigger="click" @command="onRowAction($event, row)">
-              <el-button text type="info" :icon="MoreFilled">更多</el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="delete" divided :icon="Delete">删除</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+      </template>
+
+      <!-- 批量操作栏 -->
+      <template #selection-bar="{ count, selected, clear, selectAllLoading }">
+        <BatchActionBar :count="count" :loading="batchDeleting" @clear="clear">
+          <el-button
+            text
+            type="primary"
+            :icon="Download"
+            :disabled="batchDeleting || selectAllLoading"
+            @click="listExportRef?.openSelected()"
+          >
+            导出选中
+          </el-button>
+          <el-button
+            text
+            type="danger"
+            :icon="Delete"
+            :loading="batchDeleting"
+            @click="onBatchDelete(selected)"
+          >
+            批量删除
+          </el-button>
+        </BatchActionBar>
+      </template>
+
+      <!-- 机器 ID 列 -->
+      <template #col-machineId="{ row }">
+        <span class="machine-id">{{ row.machineId }}</span>
+      </template>
+
+      <!-- 操作列 -->
+      <template #col-actions="{ row }">
+        <el-button text type="warning" :icon="Edit" @click="openEdit(row)">编辑</el-button>
+        <el-dropdown trigger="click" @command="onRowAction($event, row)">
+          <el-button text type="info" :icon="MoreFilled">更多</el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="delete" divided :icon="Delete">删除</el-dropdown-item>
+            </el-dropdown-menu>
           </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
+        </el-dropdown>
+      </template>
+    </pro-table>
 
     <!-- 配置编辑弹窗 -->
     <FormDialog
@@ -360,15 +313,12 @@ onMounted(loadConfigs);
 
 <style scoped lang="less">
 .configs-page {
-  .header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .header-actions {
-    display: flex;
-    gap: @spacing-sm;
-  }
+  // 撑满内容区：表格占满剩余高度，超出部分在表格内部滚动
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+
   .machine-id {
     font-family: 'Fira Code', Consolas, monospace;
     font-size: @font-size-sm;
@@ -379,14 +329,6 @@ onMounted(loadConfigs);
   .config-json-wrapper {
     width: 100%;
     min-width: 0;
-  }
-  .configured {
-    color: var(--color-text-primary);
-    font-size: @font-size-sm;
-  }
-  .placeholder {
-    color: var(--color-text-placeholder);
-    font-size: @font-size-sm;
   }
   .field-tip {
     width: 100%;
