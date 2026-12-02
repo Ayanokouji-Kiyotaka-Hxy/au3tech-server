@@ -21,7 +21,7 @@ services:
   
   backend:
     build: 
-      context: ./goserver
+      context: ./backend
       dockerfile: Dockerfile
     container_name: goserver-backend
     environment:
@@ -31,7 +31,7 @@ services:
       JWT_SECRET: "change-me-in-production"
       ENV: "production"
     volumes:
-      - ./goserver/uploads:/app/uploads # 上传文件持久化到宿主机
+      - ./backend/uploads:/app/uploads # 上传文件持久化到宿主机
     depends_on:
       mysql:
         condition: service_healthy
@@ -42,7 +42,7 @@ services:
 
   frontend:
       build:
-        context: ./web-admin
+        context: ./frontend
         dockerfile: Dockerfile
       container_name: goserver-frontend
       ports:

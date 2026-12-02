@@ -86,7 +86,7 @@ SPA 单页应用：`Vite + Vue3 + TS + Pinia + Vue Router + Axios + Element Plus
 ### 2. 推荐目录结构
 
 ```
-web-admin/
+frontend/
 ├─ .env.development / .env.production
 ├─ vite.config.ts
 ├─ src/
@@ -266,7 +266,7 @@ web-admin/
 
 | 编号 | 任务 | 前置依赖 | 目标与前端主要改动 | 依赖接口 | 后端支撑 | 交付物与验收标准 | 风险/注意 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| T1-1 | 工程初始化 | T0-2 | Vite + Vue3 + TS + Router + Pinia + Axios + Element Plus，创建 `web-admin` 目录结构与 ESLint/Prettier | 无 | 无 | 交付：可启动工程；验收：`dev` 启动、EP 组件渲染、目录符合第三节 | 统一 Node ≥18 |
+| T1-1 | 工程初始化 | T0-2 | Vite + Vue3 + TS + Router + Pinia + Axios + Element Plus，创建 `frontend` 目录结构与 ESLint/Prettier | 无 | 无 | 交付：可启动工程；验收：`dev` 启动、EP 组件渲染、目录符合第三节 | 统一 Node ≥18 |
 | T1-2 | 请求封装与代理 | T1-1 | `utils/request.ts`：baseURL、token 注入、401 统一处理、204 不解析、raw/`{error}` 适配、超时；vite proxy `/api`、`/uploads` | 任意一个 GET 接口验证 | 无 | 交付：request 工具；验收：请求 `/api/dashboard` 成功、401 触发登出跳转 | 后端字段命名不一致提前在 types 标注 |
 | T1-3 | API 层与类型定义 | T1-1 | `api/*.ts`、`types/*.ts` 对齐后端 model | 全部复用接口 | 无 | 交付：API 模块 + 类型；验收：TS 编译通过、类型与后端 JSON 对齐 | 素材 `created_at` 与材料 `createdAt` 命名不统一 |
 
