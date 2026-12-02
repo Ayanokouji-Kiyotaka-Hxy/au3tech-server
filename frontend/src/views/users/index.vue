@@ -376,6 +376,7 @@ const onBatchDeleteUsers = async (selected: AdminUser[]) => {
                 divided
                 :icon="Delete"
                 :disabled="row.id === currentUserId"
+                class="dropdown-item--danger"
               >
                 删除
               </el-dropdown-item>

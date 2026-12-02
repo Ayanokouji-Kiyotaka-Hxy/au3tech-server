@@ -834,7 +834,9 @@ onMounted(() => {
             <el-dropdown-menu>
               <el-dropdown-item command="copy" :icon="CopyDocument">复制</el-dropdown-item>
               <el-dropdown-item command="i18n" :icon="Setting">国际化</el-dropdown-item>
-              <el-dropdown-item command="delete" divided :icon="Delete">删除</el-dropdown-item>
+              <el-dropdown-item command="delete" divided :icon="Delete" class="dropdown-item--danger">
+                删除
+              </el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>

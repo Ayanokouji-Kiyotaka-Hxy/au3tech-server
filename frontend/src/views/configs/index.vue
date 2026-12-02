@@ -270,7 +270,9 @@ const onDelete = async (row: MachineConfig) => {
           <el-button text type="info" :icon="MoreFilled">更多</el-button>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="delete" divided :icon="Delete">删除</el-dropdown-item>
+              <el-dropdown-item command="delete" divided :icon="Delete" class="dropdown-item--danger">
+                删除
+              </el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>

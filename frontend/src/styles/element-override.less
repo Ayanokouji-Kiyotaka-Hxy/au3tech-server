@@ -433,6 +433,25 @@ html[data-theme='dark'] {
   }
 }
 
+// 列表「更多」下拉里的危险操作（删除）：文字与图标统一走危险色，
+// hover / focus 保留危险色并给出淡红底；禁用态（如删除当前登录用户）回到置灰样式。
+// el-dropdown-menu 挂载在 body 上，只能用全局样式覆盖。
+.el-dropdown-menu__item.dropdown-item--danger {
+  color: var(--color-danger);
+
+  &:not(.is-disabled):hover,
+  &:not(.is-disabled):focus {
+    background-color: var(--el-color-danger-light-9);
+    color: var(--color-danger);
+  }
+
+  &.is-disabled {
+    background-color: transparent;
+    color: var(--color-text-disabled);
+    cursor: not-allowed;
+  }
+}
+
 // reset.less 中 body 的文字色是硬编码的 #303133，深色下所有靠继承取色的文本仍是黑色
 // （el-page-header 的返回文字、标题等），这里统一跟随主题
 html[data-theme='light'] body,
