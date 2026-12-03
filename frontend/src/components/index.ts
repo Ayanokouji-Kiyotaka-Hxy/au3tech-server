@@ -12,6 +12,7 @@ export * from './FormDialog';
 export * from './I18nCardList';
 export * from './I18nNameFields';
 export * from './ListExport';
+export * from './PackageImportDialog';
 export * from './MaterialDetail';
 export * from './ImportTemplateDialog';
 export * from './JsonEditor';

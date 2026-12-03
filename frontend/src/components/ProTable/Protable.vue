@@ -707,6 +707,18 @@ const selectAllFiltered = async () => {
   }
 };
 
+/**
+ * 当前列表查询参数（导出等场景复用）
+ * 包含分页、排序与已生效的搜索条件
+ */
+const getQuery = () => ({
+  page: page.value,
+  size: size.value,
+  sortBy: sortBy.value,
+  sortOrder: sortOrder.value,
+  ...appliedSearchForm.value,
+});
+
 defineExpose({
   refresh,
   reload,
@@ -716,6 +728,7 @@ defineExpose({
   clearSelection,
   getAllData,
   selectAllFiltered,
+  getQuery,
   setRowLoading,
   isRowLoading,
   getSort,

@@ -8,10 +8,12 @@ import (
 	"goserver/internal/service"
 	"goserver/internal/store"
 	"goserver/pkg/response"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type AssetHandler struct {
@@ -34,6 +36,10 @@ func (h *AssetHandler) Register(mux *http.ServeMux) {
 
 	// * 素材
 	mux.HandleFunc("GET /api/assets", h.listAssets)
+	mux.HandleFunc("GET /api/assets/export", middleware.RequireAdmin(h.exportAssetPackage))
+	mux.HandleFunc("POST /api/assets/import/preview", middleware.RequireAdmin(h.previewAssetPackage))
+	mux.HandleFunc("POST /api/assets/import", middleware.RequireAdmin(h.importAssetPackage))
+	mux.HandleFunc("GET /api/assets/import/template", middleware.RequireAdmin(h.downloadAssetImportTemplate))
 	mux.HandleFunc("GET /api/assets/{id}", h.getAssetByID)
 	mux.HandleFunc("POST /api/assets", middleware.RequireAdmin(h.createAsset))
 	mux.HandleFunc("DELETE /api/assets/{id}", middleware.RequireAdmin(h.deleteAsset))
@@ -324,3 +330,159 @@ func (h *AssetHandler) updateAsset(w http.ResponseWriter, r *http.Request) {
 	// 返回更新后的对象
 	response.JSON(w, http.StatusOK, req)
 }
+
+// ! ----- 素材导入导出（ZIP 包）-----
+//#region
+
+// maxPackageUploadSize 导入包上传大小上限
+const maxPackageUploadSize = 200 * 1024 * 1024
+
+// * 导出素材包（ZIP）
+func (h *AssetHandler) exportAssetPackage(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+
+	scope := q.Get("scope")
+	if scope == "" {
+		scope = "all"
+	}
+
+	page, _ := strconv.Atoi(q.Get("page"))
+	size, _ := strconv.Atoi(q.Get("size"))
+
+	var ids []int
+	if raw := q.Get("ids"); raw != "" {
+		for _, part := range strings.Split(raw, ",") {
+			if id, err := strconv.Atoi(strings.TrimSpace(part)); err == nil && id > 0 {
+				ids = append(ids, id)
+			}
+		}
+	}
+
+	var tagIDs []int
+	if raw := q.Get("tagIds"); raw != "" {
+		for _, part := range strings.Split(raw, ",") {
+			if id, err := strconv.Atoi(strings.TrimSpace(part)); err == nil && id > 0 {
+				tagIDs = append(tagIDs, id)
+			}
+		}
+	}
+
+	var fields []string
+	if raw := q.Get("fields"); raw != "" {
+		for _, part := range strings.Split(raw, ",") {
+			if f := strings.TrimSpace(part); f != "" {
+				fields = append(fields, f)
+			}
+		}
+	}
+
+	query := service.AssetExportQuery{
+		Scope:        scope,
+		IDs:          ids,
+		Page:         page,
+		Size:         size,
+		Keyword:      q.Get("keyword"),
+		Type:         q.Get("type"),
+		TagIDs:       tagIDs,
+		TagMatch:     q.Get("tagMatch"),
+		SearchFields: q.Get("searchFields"),
+		Locale:       q.Get("locale"),
+		SortBy:       q.Get("sortBy"),
+		SortOrder:    q.Get("sortOrder"),
+		Fields:       fields,
+	}
+
+	filename := "assets_export_" + time.Now().Format("20060102_150405") + ".zip"
+
+	// 先预检（收集素材、校验上限），失败时返回 JSON 错误而不是损坏的 ZIP
+	plan, err := h.svc.PrepareAssetExport(r.Context(), query)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+	w.WriteHeader(http.StatusOK)
+
+	if err := h.svc.WriteAssetPackage(r.Context(), plan, w); err != nil {
+		slog.Error("failed to write asset package", "error", err)
+	}
+}
+
+// * 读取上传的导入包
+func readAssetPackageFile(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxPackageUploadSize)
+
+	if err := r.ParseMultipartForm(maxPackageUploadSize); err != nil {
+		return nil, false
+	}
+
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		return nil, false
+	}
+	defer file.Close()
+
+	data, err := io.ReadAll(file)
+	if err != nil || len(data) == 0 {
+		return nil, false
+	}
+	return data, true
+}
+
+// * 导入预览（不写库）
+func (h *AssetHandler) previewAssetPackage(w http.ResponseWriter, r *http.Request) {
+	data, ok := readAssetPackageFile(w, r)
+	if !ok {
+		response.Error(w, http.StatusBadRequest, "请上传 ZIP 导入包")
+		return
+	}
+
+	autoCreateTags := r.FormValue("autoCreateTags") == "true" || r.FormValue("autoCreateTags") == "1"
+
+	preview, err := h.svc.PreviewAssetImport(r.Context(), data, autoCreateTags)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	response.JSON(w, http.StatusOK, preview)
+}
+
+// * 导入提交（整批事务）
+func (h *AssetHandler) importAssetPackage(w http.ResponseWriter, r *http.Request) {
+	data, ok := readAssetPackageFile(w, r)
+	if !ok {
+		response.Error(w, http.StatusBadRequest, "请上传 ZIP 导入包")
+		return
+	}
+
+	autoCreateTags := r.FormValue("autoCreateTags") == "true" || r.FormValue("autoCreateTags") == "1"
+
+	result, err := h.svc.ImportAssets(r.Context(), data, autoCreateTags)
+	if err != nil {
+		response.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	response.JSON(w, http.StatusCreated, result)
+}
+
+// * 下载导入模板（示例 ZIP 包）
+func (h *AssetHandler) downloadAssetImportTemplate(w http.ResponseWriter, r *http.Request) {
+	data, err := service.BuildAssetImportTemplate()
+	if err != nil {
+		slog.Error("failed to build asset import template", "error", err)
+		response.Error(w, http.StatusInternalServerError, "生成模板失败")
+		return
+	}
+
+	filename := "assets_import_template.zip"
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write(data); err != nil {
+		slog.Error("failed to write asset import template", "error", err)
+	}
+}
+
+//#endregion

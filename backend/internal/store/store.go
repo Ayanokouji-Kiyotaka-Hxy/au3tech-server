@@ -11,6 +11,9 @@ import (
 var ErrNotFound = errors.New("record not found")
 var ErrDuplicate = errors.New("record already exists")
 
+// ErrTagNotFound 导入包中引用了不存在的标签，且未开启自动创建
+var ErrTagNotFound = errors.New("tag does not exist")
+
 type MySQLStore struct {
 	db     *sql.DB  // 原生 连接
 	gormDB *gorm.DB // GORM 连接

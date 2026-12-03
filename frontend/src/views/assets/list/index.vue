@@ -1,24 +1,26 @@
 <script setup lang="ts">
 import {
   BatchActionBar,
-  CsvImportDialog,
   DictTag,
   ExportDialog,
   I18nNameFields,
-  ImportTemplateDialog,
+  PackageImportDialog,
   ProTable,
   UploadButton,
   type FormField,
-  type ImportTemplateField,
   type ProTableColumn,
   type SearchField,
 } from '@/components';
-import type { AssetTag, DesignAsset, DesignAssetPayload, PageResult } from '@/types';
+import type {
+  AssetPackageExportParams,
+  AssetTag,
+  DesignAsset,
+  DesignAssetPayload,
+} from '@/types';
 import * as assetsApi from '@/api/assets';
 import {
   checkBatchLimit,
   runBatch,
-  runBatchSequential,
   showBatchResult,
   type BatchFailure,
 } from '@/utils/batch';
@@ -36,16 +38,8 @@ import {
 import FormDialog from '@/components/FormDialog/FormDialog.vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { formatSize, formatTime, localeLabel } from '@/utils/tools';
-import { exportCsv, type ExportColumn, type ExportConfig } from '@/utils/export';
-import {
-  exportImportErrors,
-  type CsvParseResult,
-  type ImportRowError,
-  type ImportValidationResult,
-  type InvalidImportRow,
-  type MappedImportRow,
-} from '@/utils/import';
-import { getDictLabel } from '@/constants/dict';
+import { downloadBlob } from '@/utils/file';
+import type { ExportConfig } from '@/utils/export';
 import { useRouter } from 'vue-router';
 import JsonEditor from '@/components/JsonEditor/JsonEditor.vue';
 
@@ -149,259 +143,106 @@ const goTagsPage = () => {
 };
 //#endregion
 
-// ! ----- 导出 -----
+// ! ----- 导出（ZIP 包）-----
 //#region
-const currentRows = ref<DesignAsset[]>([]);
 const exporting = ref(false);
 const exportDialogVisible = ref(false);
 
-// ProTable 的 loaded 事件携带当前页数据；导出直接使用该快照，避免重复请求。
-const handleLoaded = (result: PageResult<DesignAsset>) => {
-  currentRows.value = result.data;
-};
-
-const exportColumns: ExportColumn<DesignAsset>[] = [
-  { title: '名称', key: 'name' },
-  { title: '类型', key: 'type', value: (row) => getDictLabel('assetType', row.type, row.type) },
-  { title: '大小', key: 'size', value: (row) => formatSize(row.size) },
-  {
-    title: '标签',
-    key: 'tagIds',
-    value: (row) =>
-      row.tagIds
-        ?.map((id) => tagList.value.find((tag) => tag.id === id)?.name ?? `#${id}`)
-        .join(' / ') ?? '',
-  },
-  { title: '语言', key: 'locale', value: (row) => row.locale?.map(localeLabel).join(' / ') ?? '' },
-  { title: '创建时间', key: 'createdAt', value: (row) => formatTime(row.createdAt) },
+/** 可选导出列（key 与后端 Excel 列一致） */
+const exportFieldOptions = [
+  { value: 'name', label: '名称' },
+  { value: 'file', label: '素材文件' },
+  { value: 'thumbnail', label: '缩略图' },
+  { value: 'tags', label: '标签' },
+  { value: 'type', label: '类型' },
+  { value: 'size', label: '大小(字节)' },
+  { value: 'locale', label: '语言' },
+  { value: 'createdAt', label: '创建时间' },
+  { value: 'updatedAt', label: '更新时间' },
+  { value: 'metadata', label: '扩展信息' },
 ];
 
-const exportFieldOptions = exportColumns.map((column) => ({
-  value: String(column.key),
-  label: column.title,
-}));
-
-const templateDialogVisible = ref(false);
 const importDialogVisible = ref(false);
-const importing = ref(false);
-const importFailures = ref<{ source: CsvParseResult; errors: ImportRowError[] } | null>(null);
 
-interface AssetImportRow extends MappedImportRow {
-  payload: DesignAssetPayload;
-}
-
-const HTTP_URL = /^https?:\/\//i;
-
-const validateAssetRows = (rows: MappedImportRow[]): ImportValidationResult<AssetImportRow> => {
-  const valid: AssetImportRow[] = [];
-  const invalid: InvalidImportRow<AssetImportRow>[] = [];
-  const seenNames = new Set<string>();
-
-  rows.forEach((row) => {
-    const issues: InvalidImportRow['issues'] = [];
-    const name = row.values.name?.trim() ?? '';
-    const fileURL = row.values.fileURL?.trim() ?? '';
-    const thumbnail = row.values.thumbnail?.trim() ?? '';
-    const tagsText = row.values.tags?.trim() ?? '';
-    const metadataText = row.values.metadata?.trim() ?? '';
-
-    if (!name) issues.push({ field: '名称', message: '不能为空' });
-    else if (name.length > 100) issues.push({ field: '名称', message: '不超过 100 个字符' });
-    else if (seenNames.has(name)) issues.push({ field: '名称', message: '文件内重复' });
-    else seenNames.add(name);
-
-    // CSV 只能携带文本；本地路径没有文件本体，必须拒绝并提示用户改用上传流程。
-    if (!fileURL) issues.push({ field: '素材文件URL', message: '不能为空' });
-    else if (!HTTP_URL.test(fileURL)) {
-      issues.push({ field: '素材文件URL', message: '必须是 http:// 或 https:// 网络地址' });
-    }
-    if (thumbnail && !HTTP_URL.test(thumbnail)) {
-      issues.push({ field: '缩略图URL', message: '必须是 http:// 或 https:// 网络地址' });
-    }
-
-    const tagIds: number[] = [];
-    tagsText
-      .split(/[,，]/)
-      .map((value) => value.trim())
-      .filter(Boolean)
-      .forEach((tagName) => {
-        const tag = tagList.value.find((item) => item.name === tagName);
-        if (tag) tagIds.push(tag.id);
-        else issues.push({ field: '标签', message: `标签「${tagName}」不存在` });
-      });
-
-    let metadata: Record<string, unknown> | null = null;
-    if (metadataText) {
-      try {
-        const parsed = JSON.parse(metadataText) as unknown;
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          issues.push({ field: '扩展信息', message: '必须是 JSON 对象' });
-        } else {
-          metadata = parsed as Record<string, unknown>;
-        }
-      } catch {
-        issues.push({ field: '扩展信息', message: '不是合法 JSON' });
-      }
-    }
-
-    const item: AssetImportRow = {
-      ...row,
-      payload: {
-        name,
-        fileURL,
-        tagIds,
-        thumbnail: thumbnail || null,
-        metadata,
-      },
-    };
-
-    if (issues.length > 0) invalid.push({ row: item, issues });
-    else valid.push(item);
-  });
-
-  return { valid, invalid };
+/** 导出包命名 */
+const exportFileName = (scope: string) => {
+  const scopeLabel = { current: '当前页', all: '全部', selected: '选中' }[scope] ?? '导出';
+  return `素材_${scopeLabel}_${new Date().toISOString().slice(0, 10)}.zip`;
 };
 
-const executeAssetImport = async (items: AssetImportRow[], source: CsvParseResult) => {
-  const result = await runBatchSequential(
-    items,
-    async (row) => {
-      await assetsApi.createAsset(row.payload, { slient: true });
-    },
-    (row) => `第 ${row.rowNumber} 行（${row.payload.name}）`,
-  );
-  importFailures.value = result.failed.length
-    ? {
-        source,
-        errors: result.failed.map((failure) => {
-          if (!failure.item) throw new Error('导入失败项缺少原始行');
-          return {
-            rowNumber: failure.item.rowNumber,
-            issues: [{ field: '提交', message: failure.reason }],
-          };
-        }),
-      }
-    : null;
-  importDialogVisible.value = false;
-  if (result.succeeded.length > 0) await proTableRef.value?.refresh();
-  await showBatchResult(
-    '导入',
-    result,
-    '条素材',
-    result.failed.length > 0
-      ? () =>
-          executeAssetImport(
-            result.failed.flatMap((failure) => (failure.item ? [failure.item] : [])),
-            source,
-          )
-      : undefined,
-  );
-};
+/**
+ * 组装导出参数：筛选条件沿用列表当前状态，
+ * 范围决定是传当前页分页、选中行 ID 还是全部筛选结果。
+ */
+const buildExportParams = (scope: string, fields: string[]): AssetPackageExportParams => {
+  const query = (proTableRef.value?.getQuery?.() ?? {}) as Record<string, unknown>;
+  const params: AssetPackageExportParams = {
+    scope: scope === 'current' || scope === 'selected' ? scope : 'all',
+    fields,
+  };
 
-const onImportSubmit = async (rows: MappedImportRow[], source: CsvParseResult) => {
-  if (importing.value) return;
-  const checked = validateAssetRows(rows);
-  if (checked.invalid.length > 0 || checked.valid.length === 0) {
-    ElMessage.warning('导入数据未通过校验，请重新选择文件并检查');
-    return;
+  if (typeof query.keyword === 'string') params.keyword = query.keyword;
+  if (typeof query.type === 'string') params.type = query.type;
+  if (typeof query.tagMatch === 'string') params.tagMatch = query.tagMatch as 'all' | 'any';
+  if (typeof query.locale === 'string') params.locale = query.locale;
+  if (typeof query.sortBy === 'string') params.sortBy = query.sortBy;
+  if (typeof query.sortOrder === 'string') params.sortOrder = query.sortOrder;
+  if (Array.isArray(query.tagIds)) {
+    params.tagIds = query.tagIds.map((id) => Number(id)).filter((id) => Number.isFinite(id));
   }
-  if (!checkBatchLimit('导入', checked.valid.length, '条素材')) return;
 
-  importing.value = true;
-  importFailures.value = null;
-  try {
-    await executeAssetImport(checked.valid, source);
-  } catch (error) {
-    console.error('素材导入发生异常', error);
-    ElMessage.error('导入发生异常，部分素材可能已创建，请核对后再重试');
-  } finally {
-    importing.value = false;
-  }
-};
-
-const downloadImportFailures = () => {
-  if (!importFailures.value) return;
-  exportImportErrors('导入提交错误清单', importFailures.value.source, importFailures.value.errors);
-};
-
-const assetImportTemplateFields: ImportTemplateField[] = [
-  {
-    key: 'name',
-    title: '名称',
-    description: '素材名称，必填，不超过 100 个字符',
-    example: '示例素材',
-    aliases: ['name'],
-  },
-  {
-    key: 'fileURL',
-    title: '素材文件URL',
-    description: '仅支持 HTTP(S) 可访问 URL；本地路径不会被上传',
-    example: 'https://example.com/material.png',
-    aliases: ['fileURL', 'fileUrl', 'url'],
-  },
-  {
-    key: 'thumbnail',
-    title: '缩略图URL',
-    description: '可选，留空时由后端按原图生成；同样仅支持 HTTP(S) URL',
-    example: 'https://example.com/thumb.webp',
-    aliases: ['thumbnail'],
-  },
-  {
-    key: 'tags',
-    title: '标签',
-    description: '标签名称，多个用英文逗号分隔，标签需已存在',
-    example: '背景,纹理',
-    aliases: ['tags', 'tagIds', '标签名称'],
-  },
-  {
-    key: 'metadata',
-    title: '扩展信息',
-    description: '可选，填写 JSON 字符串',
-    example: '{"color":"red"}',
-    aliases: ['metadata'],
-  },
-];
-
-const exportDate = () => new Date().toISOString().slice(0, 10);
-
-const resolveExportRows = async (scope: string) => {
-  if (scope === 'current') return currentRows.value;
-  if (scope === 'selected') {
+  if (params.scope === 'current') {
+    params.page = Number(query.page) || 1;
+    params.size = Number(query.size) || 20;
+  } else if (params.scope === 'selected') {
     const rows = proTableRef.value?.getSelection() ?? [];
-    if (rows.length === 0) ElMessage.warning('请先选择要导出的素材');
-    return rows;
+    if (rows.length === 0) {
+      ElMessage.warning('请先选择要导出的素材');
+      return { ...params, scope: 'all', ids: [] };
+    }
+    params.ids = rows.map((row) => row.id);
   }
-  // 全部筛选结果按每页 100 条拉取后合并；上限 200 条与批量操作保持一致。
-  return (await proTableRef.value?.getAllData()) ?? [];
+
+  return params;
 };
 
 const onExportConfirm = async (config: ExportConfig) => {
   if (exporting.value) return;
 
-  // 导出列顺序完全按弹窗返回值还原，确保用户配置被尊重。
-  const columns = config.fields
-    .map((value) => exportColumns.find((column) => String(column.key) === value))
-    .filter((column): column is ExportColumn<DesignAsset> => Boolean(column));
-  if (columns.length === 0) {
+  if (config.fields.length === 0) {
     ElMessage.warning('请至少选择一个导出字段');
     return;
   }
 
+  const params = buildExportParams(config.scope, config.fields);
+  if (params.scope === 'selected' && (!params.ids || params.ids.length === 0)) return;
+
   exporting.value = true;
   try {
-    const rows = await resolveExportRows(config.scope);
-    if (rows.length === 0) return;
-    if (config.scope === 'selected' && !checkBatchLimit('导出', rows.length, '素材')) return;
-
-    const scopeLabel =
-      { current: '当前页', all: '全部筛选结果', selected: '选中行' }[config.scope] ?? '导出';
-    exportCsv(`素材_${scopeLabel}_${exportDate()}`, rows, columns);
-    ElMessage.success(`已导出 ${rows.length} 条素材`);
-  } catch {
-    ElMessage.error('导出失败，请稍后重试');
+    const blob = await assetsApi.exportAssetPackage(params);
+    downloadBlob(exportFileName(config.scope), blob);
+    ElMessage.success('导出完成');
+  } catch (error) {
+    ElMessage.error((error as Error)?.message || '导出失败');
   } finally {
     exporting.value = false;
   }
+};
+
+/** 下载导入示例包 */
+const downloadImportTemplate = async () => {
+  try {
+    const blob = await assetsApi.downloadAssetImportTemplate();
+    downloadBlob('素材导入示例包.zip', blob);
+  } catch (error) {
+    ElMessage.error((error as Error)?.message || '示例包下载失败');
+  }
+};
+
+/** 导入包导入成功后刷新列表与标签 */
+const onPackageImported = async () => {
+  await proTableRef.value?.refresh();
+  await loadTags();
 };
 //#endregion
 
@@ -786,7 +627,6 @@ onMounted(() => {
       :cross-page-selection="true"
       :sync-url="true"
       show-filter-chips
-      @loaded="handleLoaded"
     >
       <!-- 空态操作 -->
       <template #empty-actions="{ type }">
@@ -803,11 +643,8 @@ onMounted(() => {
       </template>
 
       <template #toolbar-extra>
-        <el-button text :loading="importing" @click="importDialogVisible = true">导入</el-button>
-        <el-button v-if="importFailures" text :icon="Download" @click="downloadImportFailures">
-          下载导入失败清单
-        </el-button>
-        <el-button text @click="templateDialogVisible = true">导入模板</el-button>
+        <el-button text @click="importDialogVisible = true">导入</el-button>
+        <el-button text :icon="Download" @click="downloadImportTemplate">导入示例包</el-button>
         <el-button text :icon="Download" :loading="exporting" @click="exportDialogVisible = true">
           导出
         </el-button>
@@ -912,24 +749,8 @@ onMounted(() => {
       </template>
     </ProTable>
 
-    <!-- CSV 导入解析弹窗 -->
-    <CsvImportDialog
-      v-model="importDialogVisible"
-      title="导入素材"
-      :fields="assetImportTemplateFields"
-      :validate="validateAssetRows"
-      :loading="importing"
-      submit-notice="全部校验通过后逐条创建，单次最多 200 行，不支持整批回滚；网络超时或中断时，重试前请先核对素材是否已创建。"
-      @submit="onImportSubmit"
-    />
-
-    <!-- 导入模板弹窗 -->
-    <ImportTemplateDialog
-      v-model="templateDialogVisible"
-      title="素材导入模板"
-      filename="素材导入模板"
-      :fields="assetImportTemplateFields"
-    />
+    <!-- ZIP 导入包弹窗 -->
+    <PackageImportDialog v-model="importDialogVisible" @imported="onPackageImported" />
 
     <!-- 导出配置弹窗 -->
     <ExportDialog

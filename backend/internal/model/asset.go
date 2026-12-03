@@ -49,3 +49,10 @@ type DesignAsset struct {
 type AssetI18n struct {
 	Name string `json:"name"`
 }
+
+// AssetImportRow 导入包中的一行素材。
+// 标签以名称给出，事务内解析为标签 ID（不存在时按开关自动创建）。
+type AssetImportRow struct {
+	Asset    *DesignAsset
+	TagNames []string
+}
