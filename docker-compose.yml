@@ -10,15 +10,33 @@ services:
       - "3307:3306" # 宿主机 3306 已被本机 MySQL 占用，改用 3307
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./01-init.sql:/docker-entrypoint-initdb.d/01-init.sql # 表结构
-      - ./02-seed.sql:/docker-entrypoint-initdb.d/02-seed.sql # 初始数据
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-P", "3306", "-uroot", "-proot123456"]
       interval: 5s
       timeout: 5s
       retries: 10
       start_period: 15s
-  
+
+  flyway:
+    image: flyway/flyway:11-alpine
+    container_name: goserver-flyway
+    command: migrate
+    environment:
+      FLYWAY_URL: "jdbc:mysql://mysql:3306/goserver?allowPublicKeyRetrieval=true&useSSL=false"
+      FLYWAY_USER: "root"
+      FLYWAY_PASSWORD: "root123456"
+      FLYWAY_CONNECT_RETRIES: "60"
+      FLYWAY_LOCATIONS: "filesystem:/flyway/migrations"
+      # 兼容已有数据卷：首次引入 Flyway 时把现有结构记录为 V1，不重复执行初始建表脚本。
+      FLYWAY_BASELINE_ON_MIGRATE: "true"
+      FLYWAY_BASELINE_VERSION: "1"
+      FLYWAY_BASELINE_DESCRIPTION: "Existing schema before Flyway"
+    volumes:
+      - ./db/migration:/flyway/migrations:ro
+    depends_on:
+      mysql:
+        condition: service_healthy
+
   backend:
     build: 
       context: ./backend
@@ -35,6 +53,8 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      flyway:
+        condition: service_completed_successfully
     # 后端不直接对外暴露端口，由前端 Nginx 反向代理访问
     # 如需单独调试，可取消下面两行注释
     ports:
