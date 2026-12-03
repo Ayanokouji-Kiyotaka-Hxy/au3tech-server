@@ -532,7 +532,12 @@ onMounted(() => {
             <el-dropdown-menu>
               <el-dropdown-item command="copy" :icon="CopyDocument">复制</el-dropdown-item>
               <el-dropdown-item command="i18n" :icon="Setting">国际化</el-dropdown-item>
-              <el-dropdown-item command="delete" divided :icon="Delete" class="dropdown-item--danger">
+              <el-dropdown-item
+                command="delete"
+                divided
+                :icon="Delete"
+                class="dropdown-item--danger"
+              >
                 删除
               </el-dropdown-item>
             </el-dropdown-menu>
@@ -592,7 +597,7 @@ onMounted(() => {
     </form-dialog>
 
     <!-- 详情抽屉：不离开列表，筛选 / 分页 / 滚动位置保持不变 -->
-    <DetailDrawer v-model="detailVisible" :title="detailMaterial?.name || '材料详情'" size="50%">
+    <DetailDrawer v-model="detailVisible" :title="detailMaterial?.name || '材料详情'" size="75%">
       <MaterialDetailContent
         v-if="detailId"
         ref="detailContentRef"

@@ -2,19 +2,14 @@
 import { onMounted, ref, useTemplateRef, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Delete, Edit, Plus, Star } from '@element-plus/icons-vue';
-import { DictTag } from '@/components/DictTag';
 import { FormDialog } from '@/components/FormDialog';
 import { JsonEditor } from '@/components/JsonEditor';
 import type { FormField } from '@/components/FormDialog/types';
-import type {
-  Material,
-  MaterialCategory,
-  MaterialScheme,
-  MaterialSchemePayload,
-} from '@/types';
+import type { Material, MaterialCategory, MaterialScheme, MaterialSchemePayload } from '@/types';
 import { configsApi, materialsApi } from '@/api';
 import { confirmDeleteWithReferences } from '@/utils/delete-reference';
 import { formatTime } from '@/utils/tools';
+import { getDictLabel } from '@/constants/dict';
 
 interface Props {
   /** 材料 ID */
@@ -247,8 +242,8 @@ async function onSetDefault(s: MaterialScheme) {
           </el-descriptions-item>
           <el-descriptions-item label="多语言" :span="2">
             <el-space v-if="material.i18n && Object.keys(material.i18n).length > 0" :size="6" wrap>
-              <el-tag v-for="(v, k) in material.i18n" :key="k" effect="plain" type="info">
-                {{ k }}: {{ v }}
+              <el-tag v-for="(v, k) in material.i18n" :key="k" effect="plain" type="primary">
+                {{ getDictLabel('locale', k, k) }}: {{ v.name }}
               </el-tag>
             </el-space>
             <span v-else class="placeholder">—</span>
