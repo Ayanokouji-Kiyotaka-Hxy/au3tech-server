@@ -40,6 +40,13 @@ const columns: ProTableColumn<MaterialFeature>[] = [
   { type: 'index', label: '#', width: 40, align: 'center' },
   { prop: 'iconUrl', label: '图标', width: 80, align: 'center', slot: 'icon' },
   { prop: 'content', label: '内容', minWidth: 200, showOverflowTooltip: true, sortable: 'custom' },
+  {
+    prop: 'materialCount',
+    label: '引用数',
+    width: 100,
+    align: 'center',
+    formatter: (r) => r.materialCount ?? 0,
+  },
   { prop: 'description', label: '描述', minWidth: 200, slot: 'description' },
   {
     prop: 'detailUrl',
@@ -69,6 +76,7 @@ const columns: ProTableColumn<MaterialFeature>[] = [
 const exportColumns: ExportColumn<MaterialFeature>[] = [
   { key: 'iconUrl', title: '图标' },
   { key: 'content', title: '内容' },
+  { key: 'materialCount', title: '引用数', value: (row) => row.materialCount ?? 0 },
   { key: 'description', title: '描述', value: (row) => row.description || '-' },
   {
     key: 'locale',
@@ -268,6 +276,7 @@ const onBatchDelete = async (selected: MaterialFeature[]) => {
       :columns="columns"
       :request="materialsApi.listFeatures"
       :search-fields="searchFields"
+      :initial-query="{ withCount: true }"
       :selectable="true"
       :cross-page-selection="true"
       :sync-url="true"

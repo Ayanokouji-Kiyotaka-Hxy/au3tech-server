@@ -14,6 +14,10 @@ export interface MaterialCategory {
   locale: string[];
   i18n?: Record<string, CategoryI18n> | null;
   children?: MaterialCategory[];
+  /** withCount=true 时返回：该分类及其所有后代分类关联的材料数合计（子树累计） */
+  materialCount?: number;
+  /** withCount=true 时返回：该分类直接关联的材料数（不含子分类），与删除校验口径一致 */
+  directMaterialCount?: number;
 }
 
 /** 分类创建/更新请求 */
@@ -31,10 +35,6 @@ export interface CategoryI18n {
   name: string;
 }
 
-export interface CategoryTreeQuery {
-  locale?: string;
-}
-
 /** 材料特性：GET /api/materials/features */
 export interface MaterialFeature {
   id: number;
@@ -47,6 +47,8 @@ export interface MaterialFeature {
   description: string;
   locale: string[];
   i18n: Record<string, FeatureI18n> | null;
+  /** withCount=true 时返回：引用该特性的材料数 */
+  materialCount?: number;
 }
 
 /** 材料特性创建/更新请求 */
@@ -139,6 +141,8 @@ export interface MaterialQuery extends PageQuery {
 /** 分类树查询 */
 export interface CategoryTreeQuery {
   locale?: string;
+  /** 是否返回 materialCount（该分类直接关联的材料数） */
+  withCount?: boolean;
 }
 
 /** 特性列表查询（无分页） */
@@ -149,4 +153,6 @@ export interface FeatureQuery extends PageQuery {
   sortBy?: string;
   /** 服务端排序方向 */
   sortOrder?: 'asc' | 'desc';
+  /** 是否返回 materialCount（引用该特性的材料数） */
+  withCount?: boolean;
 }

@@ -14,7 +14,7 @@ type CategoryStore interface {
 	DeleteCategory(ctx context.Context, id int) (bool, error)
 	CountMaterialsByCategory(ctx context.Context, categoryID int) (int, error)
 	HasSubCategories(ctx context.Context, categoryID int) (bool, error)
-	ListAllCategories(ctx context.Context, locale string) ([]model.MaterialCategory, error)
+	ListAllCategories(ctx context.Context, locale string, withCount bool) ([]model.MaterialCategory, error)
 	GetCategoryByID(ctx context.Context, id int, locale string) (*model.MaterialCategory, error) // 新增
 }
 
@@ -109,7 +109,7 @@ func (s *MySQLStore) HasSubCategories(ctx context.Context, categoryID int) (bool
 }
 
 // * 获取树形分类
-func (s *MySQLStore) ListAllCategories(ctx context.Context, locale string) ([]model.MaterialCategory, error) {
+func (s *MySQLStore) ListAllCategories(ctx context.Context, locale string, withCount bool) ([]model.MaterialCategory, error) {
 	var categories []model.MaterialCategory
 	// 直接查出所有分类
 	err := s.gormDB.WithContext(ctx).Order("sort_order ASC, id ASC").Find(&categories).Error
@@ -156,7 +156,44 @@ func (s *MySQLStore) ListAllCategories(ctx context.Context, locale string) ([]mo
 		categories[i].Name = finalName
 	}
 
+	// 关联计数：该分类直接关联的材料数（与删除预检口径一致）
+	// 子树累计数由 service 在建树后统一计算
+	if withCount {
+		counts, err := s.countMaterialsByCategory(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for i := range categories {
+			count := counts[categories[i].ID]
+			categories[i].DirectMaterialCount = &count
+		}
+	}
+
 	return categories, nil
+}
+
+// * 统计各分类直接关联的材料数
+func (s *MySQLStore) countMaterialsByCategory(ctx context.Context) (map[int]int, error) {
+	type countRow struct {
+		CategoryID    int `gorm:"column:category_id"`
+		MaterialCount int `gorm:"column:material_count"`
+	}
+
+	var rows []countRow
+	if err := s.gormDB.WithContext(ctx).
+		Table("materials").
+		Select("category_id, COUNT(*) AS material_count").
+		Where("category_id IS NOT NULL").
+		Group("category_id").
+		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+
+	counts := make(map[int]int, len(rows))
+	for _, row := range rows {
+		counts[row.CategoryID] = row.MaterialCount
+	}
+	return counts, nil
 }
 
 // * 获取分类详情

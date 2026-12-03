@@ -20,6 +20,12 @@ type MaterialCategory struct {
 	Locale   []string                `json:"locale" gorm:"-"`
 	I18n     map[string]CategoryI18n `json:"i18n" gorm:"-"`
 	Children []*MaterialCategory     `json:"children,omitempty" gorm:"-"`
+
+	// 仅在 withCount=true 时返回：
+	// MaterialCount 该分类及其所有后代分类关联的材料数合计（子树累计）
+	MaterialCount *int `json:"materialCount,omitempty" gorm:"-"`
+	// DirectMaterialCount 该分类直接关联的材料数（不含子分类），与删除校验口径一致
+	DirectMaterialCount *int `json:"directMaterialCount,omitempty" gorm:"-"`
 }
 
 // ! ----- 材料分类多语言类容 -----
@@ -40,6 +46,9 @@ type MaterialFeature struct {
 	Locale      []string               `json:"locale" gorm:"-"`
 	I18n        map[string]FeatureI18n `json:"i18n" gorm:"-"`
 	Description *string                `json:"description" gorm:"-"`
+
+	// 仅在 withCount=true 时返回：引用该特性的材料数
+	MaterialCount *int `json:"materialCount,omitempty" gorm:"-"`
 }
 
 // ! ----- 材料特性多语言内容 -----

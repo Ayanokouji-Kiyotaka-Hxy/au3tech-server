@@ -11,13 +11,7 @@ import {
 } from '@element-plus/icons-vue';
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import * as materialsApi from '@/api/materials';
-import {
-  BatchActionBar,
-  EmptyState,
-  FilterChips,
-  FormDialog,
-  type FormField,
-} from '@/components';
+import { BatchActionBar, EmptyState, FilterChips, FormDialog, type FormField } from '@/components';
 import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
 import {
   checkBatchLimit,
@@ -53,7 +47,8 @@ const loading = ref(false);
 const loadTree = async () => {
   loading.value = true;
   try {
-    treeData.value = await materialsApi.getCategoryTree();
+    // withCount：返回每个分类直接关联的材料数，用于列表展示与删除前置校验
+    treeData.value = await materialsApi.getCategoryTree({ withCount: true });
   } catch {
     treeData.value = [];
   } finally {
@@ -181,6 +176,10 @@ const onDelete = async (row: MaterialCategory) => {
   // 预检
   if (row.children && row.children.length > 0)
     return ElMessage.warning('该分类下有子分类，请先删除或移动子分类');
+  // 列表已带该分类直接关联的材料数，与后端删除校验口径一致，提前拦截避免只报 409
+  // （materialCount 是子树累计，删除校验只看本级，故用 directMaterialCount）
+  if ((row.directMaterialCount ?? 0) > 0)
+    return ElMessage.warning(`该分类下有 ${row.directMaterialCount} 个材料，请先移除关联材料`);
 
   try {
     await ElMessageBox.confirm(`确认删除分类 [${row.name}] ?`, '删除确认', {
@@ -315,8 +314,11 @@ const onBatchDelete = async () => {
       targets.length > selectedRows.value.length
         ? `，将自动包含 ${targets.length - selectedRows.value.length} 个子分类，并按子分类优先、父分类最后的顺序删除`
         : '，将按子分类优先、父分类最后的顺序删除';
+    // 列表已带各分类直接关联的材料数，提前告知会被后端拒绝的分类
+    const blocked = targets.filter((row) => (row.directMaterialCount ?? 0) > 0).length;
+    const blockedTip = blocked > 0 ? `其中 ${blocked} 个分类下仍有关联材料，删除时会被拒绝。` : '';
     await ElMessageBox.confirm(
-      `确认删除选中的 ${targets.length} 个分类${extra}？此操作不可撤销。`,
+      `确认删除选中的 ${targets.length} 个分类${extra}？${blockedTip}此操作不可撤销。`,
       '批量删除确认',
       { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' },
     );
@@ -399,6 +401,25 @@ onMounted(loadTree);
 
         <el-table-column type="selection" width="48" fixed="left" />
         <el-table-column prop="name" label="分类名称" min-width="100" />
+        <el-table-column width="110" align="center">
+          <template #header>
+            <el-tooltip content="该分类及其所有子分类关联的材料总数" placement="top">
+              <span>材料数</span>
+            </el-tooltip>
+          </template>
+          <template #default="{ row }: { row: MaterialCategory }">
+            <el-tooltip
+              v-if="
+                (row.directMaterialCount ?? 0) > 0 && row.directMaterialCount !== row.materialCount
+              "
+              :content="`本级 ${row.directMaterialCount} 个，含子分类共 ${row.materialCount} 个`"
+              placement="top"
+            >
+              <span>{{ row.directMaterialCount ?? 0 }} / {{ row.materialCount ?? 0 }}</span>
+            </el-tooltip>
+            <span v-else>{{ row.directMaterialCount ?? 0 }} / {{ row.materialCount ?? 0 }} </span>
+          </template>
+        </el-table-column>
         <el-table-column label="国际化" width="160">
           <template #default="{ row }: { row: MaterialCategory }">
             <el-space v-if="row.locale && row.locale.length > 0" :size="4">

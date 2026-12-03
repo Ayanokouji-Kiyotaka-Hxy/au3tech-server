@@ -23,14 +23,14 @@ func NewFeatureService(s store.FeatureStore) *FeatureService {
 }
 
 // * 获取特性列表
-func (s *FeatureService) ListFeatures(ctx context.Context, keyword string, locale string, page, size int, sortBy, sortOrder string) ([]model.MaterialFeature, int, error) {
+func (s *FeatureService) ListFeatures(ctx context.Context, keyword string, locale string, page, size int, sortBy, sortOrder string, withCount bool) ([]model.MaterialFeature, int, error) {
 	if page < 1 {
 		page = 1
 	}
 	if size < 1 || size > 100 {
 		size = 100
 	}
-	return s.store.ListFeatures(ctx, keyword, locale, page, size, sortBy, sortOrder)
+	return s.store.ListFeatures(ctx, keyword, locale, page, size, sortBy, sortOrder, withCount)
 }
 
 // * 获取特性详情

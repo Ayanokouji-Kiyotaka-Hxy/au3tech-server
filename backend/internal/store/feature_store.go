@@ -9,7 +9,7 @@ import (
 )
 
 type FeatureStore interface {
-	ListFeatures(ctx context.Context, keyword, locale string, page, size int, sortBy, sortOrder string) ([]model.MaterialFeature, int, error)
+	ListFeatures(ctx context.Context, keyword, locale string, page, size int, sortBy, sortOrder string, withCount bool) ([]model.MaterialFeature, int, error)
 	GetFeatureByID(ctx context.Context, featureID int, locale string) (*model.MaterialFeature, error)
 	CreateFeature(ctx context.Context, feature *model.MaterialFeature) error
 	UpdateFeature(ctx context.Context, feature *model.MaterialFeature) error
@@ -32,7 +32,7 @@ var featureSortableColumns = map[string]string{
 }
 
 // * 获取特性列表
-func (s *MySQLStore) ListFeatures(ctx context.Context, keyword, locale string, page, size int, sortBy, sortOrder string) ([]model.MaterialFeature, int, error) {
+func (s *MySQLStore) ListFeatures(ctx context.Context, keyword, locale string, page, size int, sortBy, sortOrder string, withCount bool) ([]model.MaterialFeature, int, error) {
 	db := s.gormDB.WithContext(ctx).Model(&model.MaterialFeature{})
 	if keyword != "" {
 		db = db.Where("content LIKE ?", "%"+keyword+"%")
@@ -53,6 +53,18 @@ func (s *MySQLStore) ListFeatures(ctx context.Context, keyword, locale string, p
 
 	if len(features) == 0 {
 		return []model.MaterialFeature{}, int(total), nil
+	}
+
+	// 关联计数：引用该特性的材料数（与删除预检口径一致）
+	if withCount {
+		counts, err := s.countMaterialsByFeature(ctx)
+		if err != nil {
+			return nil, 0, err
+		}
+		for i := range features {
+			count := counts[features[i].ID]
+			features[i].MaterialCount = &count
+		}
 	}
 
 	// 批量查 I18n
@@ -249,6 +261,29 @@ func (s *MySQLStore) CountMaterialsByFeature(ctx context.Context, featureID int)
 		Where("feature_id = ?", featureID).
 		Count(&count).Error
 	return count, err
+}
+
+// * 统计各特性被引用的材料数
+func (s *MySQLStore) countMaterialsByFeature(ctx context.Context) (map[int]int, error) {
+	type countRow struct {
+		FeatureID     int `gorm:"column:feature_id"`
+		MaterialCount int `gorm:"column:material_count"`
+	}
+
+	var rows []countRow
+	if err := s.gormDB.WithContext(ctx).
+		Table("material_material_features").
+		Select("feature_id, COUNT(DISTINCT material_id) AS material_count").
+		Group("feature_id").
+		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+
+	counts := make(map[int]int, len(rows))
+	for _, row := range rows {
+		counts[row.FeatureID] = row.MaterialCount
+	}
+	return counts, nil
 }
 
 // * 列出引用该特性的材料（最多 limit 条）

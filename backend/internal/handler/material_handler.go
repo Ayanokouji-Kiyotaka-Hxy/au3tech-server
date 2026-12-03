@@ -154,8 +154,9 @@ func (h *MaterialHandler) deleteCategory(w http.ResponseWriter, r *http.Request)
 // * 获取分类树
 func (h *MaterialHandler) getCategoryTree(w http.ResponseWriter, r *http.Request) {
 	locale := r.URL.Query().Get("locale")
+	withCount, _ := strconv.ParseBool(r.URL.Query().Get("withCount"))
 
-	tree, err := h.categorySvc.GetCategoryTree(r.Context(), locale)
+	tree, err := h.categorySvc.GetCategoryTree(r.Context(), locale, withCount)
 	if err != nil {
 		slog.Error("failed to get category tree", "error", err)
 		response.Error(w, http.StatusInternalServerError, "internal server error")
@@ -195,8 +196,9 @@ func (h *MaterialHandler) listFeatures(w http.ResponseWriter, r *http.Request) {
 	size, _ := strconv.Atoi(q.Get("size"))
 	sortBy := q.Get("sortBy")
 	sortOrder := q.Get("sortOrder")
+	withCount, _ := strconv.ParseBool(q.Get("withCount"))
 
-	features, total, err := h.featureSvc.ListFeatures(r.Context(), keyword, locale, page, size, sortBy, sortOrder)
+	features, total, err := h.featureSvc.ListFeatures(r.Context(), keyword, locale, page, size, sortBy, sortOrder, withCount)
 	if err != nil {
 		slog.Error("failed to list features", "error", err)
 		response.Error(w, http.StatusInternalServerError, "internal error")

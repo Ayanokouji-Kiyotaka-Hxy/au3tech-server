@@ -67,13 +67,13 @@ func (s *CategoryService) DeleteCategory(ctx context.Context, id int) error {
 }
 
 // * 获取树形分类
-func (s *CategoryService) GetCategoryTree(ctx context.Context, locale string) ([]*model.MaterialCategory, error) {
+func (s *CategoryService) GetCategoryTree(ctx context.Context, locale string, withCount bool) ([]*model.MaterialCategory, error) {
 	if locale == "" {
 		locale = "zh"
 	}
 
 	// 获取扁平分类
-	flatCategories, err := s.store.ListAllCategories(ctx, locale)
+	flatCategories, err := s.store.ListAllCategories(ctx, locale, withCount)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +100,28 @@ func (s *CategoryService) GetCategoryTree(ctx context.Context, locale string) ([
 		}
 	}
 
+	// 子树累计材料数：父节点 = 自身直接关联数 + 所有后代分类的材料数
+	// 仅在 withCount=true 时计算，避免未请求计数时也返回 0 值字段
+	if withCount {
+		for _, root := range roots {
+			aggregateMaterialCount(root)
+		}
+	}
+
 	return roots, nil
+}
+
+// aggregateMaterialCount 递归累加子树材料数，返回该节点子树的合计
+func aggregateMaterialCount(node *model.MaterialCategory) int {
+	total := 0
+	if node.DirectMaterialCount != nil {
+		total = *node.DirectMaterialCount
+	}
+	for _, child := range node.Children {
+		total += aggregateMaterialCount(child)
+	}
+	node.MaterialCount = &total
+	return total
 }
 
 // * 获取分类详情
