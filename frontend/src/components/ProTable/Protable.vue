@@ -205,21 +205,14 @@ const buildUrlQuery = (): Record<string, string | undefined> => {
   return next;
 };
 
-const isRelevantQuerySame = (
-  source: QuerySource,
-  target: Record<string, string | undefined>,
-) => {
+const isRelevantQuerySame = (source: QuerySource, target: Record<string, string | undefined>) => {
   const normalize = (v: unknown) => {
     if (v === undefined || v === null) return undefined;
     return Array.isArray(v) ? v.map(String).join(',') : String(v);
   };
-  return [
-    'page',
-    'size',
-    'sortBy',
-    'sortOrder',
-    ...props.searchFields.map((f) => f.prop),
-  ].every((key) => normalize(source[key]) === normalize(target[key]));
+  return ['page', 'size', 'sortBy', 'sortOrder', ...props.searchFields.map((f) => f.prop)].every(
+    (key) => normalize(source[key]) === normalize(target[key]),
+  );
 };
 
 const syncUrlState = () => {
@@ -309,9 +302,7 @@ const handleSortChange = (payload: { prop?: string | null; order?: string | null
 // ! ----- 列设置（显隐 / 列宽 / 密度 / 冻结列） -----
 //#region
 /** 持久化标识：默认按路由名区分，不同页面互不影响 */
-const columnConfigKey = computed(
-  () => props.columnSettingsKey ?? String(route.name ?? 'default'),
-);
+const columnConfigKey = computed(() => props.columnSettingsKey ?? String(route.name ?? 'default'));
 /** 当前列配置（读写 localStorage） */
 const columnConfig = ref<ColumnConfig>(loadColumnConfig(columnConfigKey.value));
 /** 列设置弹窗可见性 */
@@ -511,7 +502,10 @@ interface ChipOption {
 }
 
 const isEmptyFilterValue = (value: unknown) =>
-  value === '' || value === null || value === undefined || (Array.isArray(value) && value.length === 0);
+  value === '' ||
+  value === null ||
+  value === undefined ||
+  (Array.isArray(value) && value.length === 0);
 
 const isDefaultFilterValue = (f: SearchField, value: unknown) => {
   const def = defaultSearchValue(f);
@@ -646,7 +640,8 @@ const getSelectionInListOrder = (): T[] => {
     return rows.value.filter((row) => keys.has(getRowKey(row)));
   }
   return [...selectedRows.value].sort(
-    (a, b) => (selectedPositions.get(getRowKey(a)) ?? Infinity) -
+    (a, b) =>
+      (selectedPositions.get(getRowKey(a)) ?? Infinity) -
       (selectedPositions.get(getRowKey(b)) ?? Infinity),
   );
 };
@@ -899,7 +894,7 @@ onMounted(() => {
           :disabled="loading"
           @click="selectAllFiltered"
         >
-          全选筛选结果
+          全选
         </el-button>
         <el-tooltip v-if="columnSettings" content="列设置" placement="top">
           <el-button circle :icon="Setting" @click="columnSettingsVisible = true" />
@@ -944,42 +939,52 @@ onMounted(() => {
         @selection-change="handleSelectionChange"
         @sort-change="handleSortChange"
       >
-      <el-table-column v-if="selectable" type="selection" width="48" fixed="left" align="center" />
-      <el-table-column
-        v-for="(col, i) in resolvedColumns"
-        :key="colKey(col, i)"
-        :type="col.type"
-        :prop="col.prop"
-        :label="col.label"
-        :width="col.width"
-        :min-width="col.minWidth"
-        :fixed="col.fixed"
-        :align="col.align || 'left'"
-        :sortable="col.sortable"
-        :show-overflow-tooltip="col.showOverflowTooltip"
-      >
-        <template v-if="col.slot || col.formatter" #default="scope">
-          <slot v-if="col.slot" :name="`col-${col.slot}`" v-bind="scope" />
-          <template v-else-if="col.formatter">{{ col.formatter(scope.row) }}</template>
-        </template>
-      </el-table-column>
+        <el-table-column
+          v-if="selectable"
+          type="selection"
+          width="48"
+          fixed="left"
+          align="center"
+        />
+        <el-table-column
+          v-for="(col, i) in resolvedColumns"
+          :key="colKey(col, i)"
+          :type="col.type"
+          :prop="col.prop"
+          :label="col.label"
+          :width="col.width"
+          :min-width="col.minWidth"
+          :fixed="col.fixed"
+          :align="col.align || 'left'"
+          :sortable="col.sortable"
+          :show-overflow-tooltip="col.showOverflowTooltip"
+        >
+          <template v-if="col.slot || col.formatter" #default="scope">
+            <slot v-if="col.slot" :name="`col-${col.slot}`" v-bind="scope" />
+            <template v-else-if="col.formatter">{{ col.formatter(scope.row) }}</template>
+          </template>
+        </el-table-column>
 
-      <template #empty>
-        <slot name="empty" :type="resolvedEmptyType">
-          <EmptyState :type="resolvedEmptyType" :title="emptyTitle">
-            <template #actions>
-              <slot name="empty-actions" :type="resolvedEmptyType" />
-              <el-button v-if="resolvedEmptyType === 'no-result'" @click="handleReset">
-                重置筛选
-              </el-button>
-              <el-button v-else-if="resolvedEmptyType === 'error'" type="primary" @click="fetchData">
-                重试
-              </el-button>
-            </template>
-          </EmptyState>
-        </slot>
-      </template>
-    </el-table>
+        <template #empty>
+          <slot name="empty" :type="resolvedEmptyType">
+            <EmptyState :type="resolvedEmptyType" :title="emptyTitle">
+              <template #actions>
+                <slot name="empty-actions" :type="resolvedEmptyType" />
+                <el-button v-if="resolvedEmptyType === 'no-result'" @click="handleReset">
+                  重置筛选
+                </el-button>
+                <el-button
+                  v-else-if="resolvedEmptyType === 'error'"
+                  type="primary"
+                  @click="fetchData"
+                >
+                  重试
+                </el-button>
+              </template>
+            </EmptyState>
+          </slot>
+        </template>
+      </el-table>
     </div>
 
     <!-- 分页 -->

@@ -65,8 +65,15 @@ const exportColumns: ExportColumn<AssetTag>[] = [
 ];
 
 const searchFields: SearchField[] = [
-  { prop: 'keyword', label: '关键词', type: 'input', placeholder: '标签名' },
-  { prop: 'locale', label: '语言', type: 'select', dictType: 'locale', defaultValue: 'zh' },
+  { prop: 'keyword', label: '关键词', type: 'input', placeholder: '标签名', width: 150 },
+  {
+    prop: 'locale',
+    label: '语言',
+    type: 'select',
+    dictType: 'locale',
+    defaultValue: 'zh',
+    width: 150,
+  },
 ];
 
 const requestTags = async (params: { keyword?: string; page: number; size: number }) => {
@@ -157,15 +164,12 @@ const onRowAction = (command: string, row: AssetTag) => {
 // ! ----- 删除 -----
 const onDelete = async (row: AssetTag) => {
   // 删除前预检：展示被引用的素材数量与位置
-  const confirmed = await confirmDeleteWithReferences(
-    () => assetsApi.getTagReferences(row.id),
-    {
-      entity: '标签',
-      name: row.name,
-      refLabel: '素材',
-      impact: '删除后关联将被解除',
-    },
-  );
+  const confirmed = await confirmDeleteWithReferences(() => assetsApi.getTagReferences(row.id), {
+    entity: '标签',
+    name: row.name,
+    refLabel: '素材',
+    impact: '删除后关联将被解除',
+  });
   if (!confirmed) return;
 
   proTableRef.value?.setRowLoading(row.id, true);
@@ -318,7 +322,12 @@ const goI18n = (row: AssetTag) => {
             <el-dropdown-menu>
               <el-dropdown-item command="copy" :icon="CopyDocument">复制</el-dropdown-item>
               <el-dropdown-item command="i18n" :icon="Setting">国际化</el-dropdown-item>
-              <el-dropdown-item command="delete" divided :icon="Delete" class="dropdown-item--danger">
+              <el-dropdown-item
+                command="delete"
+                divided
+                :icon="Delete"
+                class="dropdown-item--danger"
+              >
                 删除
               </el-dropdown-item>
             </el-dropdown-menu>
@@ -332,7 +341,7 @@ const goI18n = (row: AssetTag) => {
       title="标签"
       :fields="fields"
       :submit-handler="onSubmit"
-      width="420px"
+      width="900px"
     >
       <template #field-i18n="{ model }">
         <I18nNameFields

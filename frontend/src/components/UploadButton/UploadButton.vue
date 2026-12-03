@@ -380,7 +380,7 @@ defineExpose({ clear: onClear, triggerSelect, flush });
     font-size: @font-size-xs;
     color: var(--color-text-placeholder);
     line-height: 1.3;
-    max-width: 240px;
+    // max-width: 240px;
   }
 }
 </style>

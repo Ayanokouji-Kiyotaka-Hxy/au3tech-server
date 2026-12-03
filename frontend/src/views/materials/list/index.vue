@@ -205,15 +205,22 @@ const exportColumns: ExportColumn<Material>[] = [
 ];
 
 const searchFields = computed<SearchField[]>(() => [
-  { prop: 'keyword', label: '关键词', type: 'input' },
+  { prop: 'keyword', label: '关键词', type: 'input', placeholder: '材料名称', width: 150 },
   {
     prop: 'categoryId',
     label: '分类',
     type: 'cascader',
     options: categoryOptions.value,
-    width: 220,
+    width: 150,
   },
-  { prop: 'locale', label: '语言', type: 'select', dictType: 'locale', defaultValue: 'zh' },
+  {
+    prop: 'locale',
+    label: '语言',
+    type: 'select',
+    dictType: 'locale',
+    defaultValue: 'zh',
+    width: 150,
+  },
 ]);
 //#endregion
 
@@ -583,7 +590,7 @@ onMounted(() => {
       title="材料"
       :fields="fields"
       :submit-handler="onSubmit"
-      width="680px"
+      width="900px"
     >
       <template #field-categoryId="{ model }">
         <!-- <el-tree-select

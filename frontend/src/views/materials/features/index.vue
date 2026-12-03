@@ -90,8 +90,15 @@ const exportColumns: ExportColumn<MaterialFeature>[] = [
 ];
 
 const searchFields: SearchField[] = [
-  { prop: 'keyword', label: '关键词', type: 'input' },
-  { prop: 'locale', label: '语言', type: 'select', dictType: 'locale', defaultValue: 'zh' },
+  { prop: 'keyword', label: '关键词', type: 'input', placeholder: '材料特性', width: 150 },
+  {
+    prop: 'locale',
+    label: '语言',
+    type: 'select',
+    dictType: 'locale',
+    defaultValue: 'zh',
+    width: 150,
+  },
 ];
 //#endregion
 
@@ -416,7 +423,12 @@ const onBatchDelete = async (selected: MaterialFeature[]) => {
             <el-dropdown-menu>
               <el-dropdown-item command="copy" :icon="CopyDocument">复制</el-dropdown-item>
               <el-dropdown-item command="i18n" :icon="Setting">国际化</el-dropdown-item>
-              <el-dropdown-item command="delete" divided :icon="Delete" class="dropdown-item--danger">
+              <el-dropdown-item
+                command="delete"
+                divided
+                :icon="Delete"
+                class="dropdown-item--danger"
+              >
                 删除
               </el-dropdown-item>
             </el-dropdown-menu>
@@ -430,7 +442,7 @@ const onBatchDelete = async (selected: MaterialFeature[]) => {
       title="特性"
       :fields="fields"
       :submit-handler="onSubmit"
-      width="680px"
+      width="900px"
     >
       <template #field-iconUrl="{ model }">
         <upload-button v-model="model.iconUrl" :size="120" />

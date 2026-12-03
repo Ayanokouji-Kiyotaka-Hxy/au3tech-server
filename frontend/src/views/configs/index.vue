@@ -33,7 +33,13 @@ const columns: ProTableColumn<MachineConfig>[] = [
 ];
 
 const searchFields: SearchField[] = [
-  { prop: 'keyword', label: '关键词', type: 'input', placeholder: '机器 ID / 机型名称' },
+  {
+    prop: 'keyword',
+    label: '关键词',
+    type: 'input',
+    placeholder: '机器 ID / 机型名称',
+    width: 300,
+  },
 ];
 
 /**
@@ -270,7 +276,12 @@ const onDelete = async (row: MachineConfig) => {
           <el-button text type="info" :icon="MoreFilled">更多</el-button>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="delete" divided :icon="Delete" class="dropdown-item--danger">
+              <el-dropdown-item
+                command="delete"
+                divided
+                :icon="Delete"
+                class="dropdown-item--danger"
+              >
                 删除
               </el-dropdown-item>
             </el-dropdown-menu>

@@ -104,8 +104,15 @@ const columns: ProTableColumn<DesignAsset>[] = [
 ];
 
 const searchFields = computed<SearchField[]>(() => [
-  { prop: 'keyword', label: '关键词', type: 'input' },
-  { prop: 'type', label: '类型', type: 'select', dictType: 'assetType' },
+  { prop: 'keyword', label: '关键词', type: 'input', placeholder: '素材名', width: 150 },
+  {
+    prop: 'type',
+    label: '类型',
+    type: 'select',
+    dictType: 'assetType',
+    placeholder: '图片类型',
+    width: 150,
+  },
   {
     prop: 'tagIds',
     label: '标签',
@@ -113,6 +120,7 @@ const searchFields = computed<SearchField[]>(() => [
     multiple: true,
     options: tagOptions.value,
     defaultValue: [],
+    width: 300,
   },
   {
     prop: 'tagMatch',
@@ -124,9 +132,16 @@ const searchFields = computed<SearchField[]>(() => [
     ],
     defaultValue: 'all',
     clearable: false,
-    width: 160,
+    width: 150,
   },
-  { prop: 'locale', label: '语言', type: 'select', dictType: 'locale', defaultValue: 'zh' },
+  {
+    prop: 'locale',
+    label: '语言',
+    type: 'select',
+    dictType: 'locale',
+    defaultValue: 'zh',
+    width: 150,
+  },
 ]);
 
 const goTagsPage = () => {

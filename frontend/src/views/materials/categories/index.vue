@@ -526,6 +526,7 @@ onMounted(loadTree);
     <form-dialog
       ref="dialogRef"
       title="分类"
+      width="900px"
       :fields="fields"
       :initial-data="formInitial"
       :submit-handler="onSubmit"

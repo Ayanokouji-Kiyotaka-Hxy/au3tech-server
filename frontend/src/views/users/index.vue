@@ -58,7 +58,7 @@ const exportColumns: ExportColumn<AdminUser>[] = [
 ];
 
 const searchFields: SearchField[] = [
-  { prop: 'keyword', label: '关键词', type: 'input', placeholder: '姓名或邮箱' },
+  { prop: 'keyword', label: '关键词', type: 'input', placeholder: '姓名或邮箱', width: 300 },
 ];
 
 // ! ----- 创建 / 编辑弹窗 -----
