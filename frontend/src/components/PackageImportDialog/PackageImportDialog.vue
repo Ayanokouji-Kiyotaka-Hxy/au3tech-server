@@ -1,8 +1,10 @@
 ﻿<script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import { ElMessage } from 'element-plus';
+import { Download } from '@element-plus/icons-vue';
 import { assetsApi } from '@/api';
 import { exportCsv } from '@/utils/export';
+import { downloadBlob } from '@/utils/file';
 import type {
   AssetPackageImportResult,
   AssetPackagePreview,
@@ -11,9 +13,16 @@ import type {
 
 interface Props {
   modelValue: boolean;
+  /** 示例包下载方法；不传则不显示下载入口 */
+  downloadTemplate?: () => Promise<Blob>;
+  /** 示例包文件名 */
+  templateFileName?: string;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+  downloadTemplate: undefined,
+  templateFileName: '导入示例包.zip',
+});
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean];
@@ -92,6 +101,26 @@ const onExceed = (files: File[]) => {
 };
 //#endregion
 
+// ! ----- 下载示例包 -----
+//#region
+const downloadingTemplate = ref(false);
+
+const handleDownloadTemplate = async () => {
+  if (!props.downloadTemplate) return;
+
+  downloadingTemplate.value = true;
+  try {
+    const blob = await props.downloadTemplate();
+    downloadBlob(props.templateFileName, blob);
+    ElMessage.success('示例包下载完成，填写后回传即可导入');
+  } catch (error) {
+    ElMessage.error((error as Error)?.message || '示例包下载失败');
+  } finally {
+    downloadingTemplate.value = false;
+  }
+};
+//#endregion
+
 // ! ----- 校验预览 -----
 //#region
 const doPreview = async () => {
@@ -167,6 +196,19 @@ const downloadErrors = () => {
       </template>
     </el-alert>
 
+    <div v-if="downloadTemplate" class="template-entry">
+      <el-button
+        text
+        type="primary"
+        :icon="Download"
+        :loading="downloadingTemplate"
+        @click="handleDownloadTemplate"
+      >
+        下载导入示例包
+      </el-button>
+      <span class="template-tip">示例包内含包结构说明与示例数据，填写后回传即可导入</span>
+    </div>
+
     <el-upload
       ref="uploadRef"
       drag
@@ -234,6 +276,18 @@ const downloadErrors = () => {
 <style scoped lang="less">
 .tip-alert {
   margin-bottom: @spacing-md;
+}
+
+.template-entry {
+  display: flex;
+  align-items: center;
+  gap: @spacing-sm;
+  margin-bottom: @spacing-sm;
+}
+
+.template-tip {
+  font-size: @font-size-xs;
+  color: var(--color-text-placeholder);
 }
 
 .upload-inner {

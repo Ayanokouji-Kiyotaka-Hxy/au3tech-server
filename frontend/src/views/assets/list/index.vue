@@ -11,19 +11,9 @@ import {
   type ProTableColumn,
   type SearchField,
 } from '@/components';
-import type {
-  AssetPackageExportParams,
-  AssetTag,
-  DesignAsset,
-  DesignAssetPayload,
-} from '@/types';
+import type { AssetPackageExportParams, AssetTag, DesignAsset, DesignAssetPayload } from '@/types';
 import * as assetsApi from '@/api/assets';
-import {
-  checkBatchLimit,
-  runBatch,
-  showBatchResult,
-  type BatchFailure,
-} from '@/utils/batch';
+import { checkBatchLimit, runBatch, showBatchResult, type BatchFailure } from '@/utils/batch';
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import {
   CopyDocument,
@@ -34,6 +24,7 @@ import {
   Plus,
   PriceTag,
   Setting,
+  Upload,
 } from '@element-plus/icons-vue';
 import FormDialog from '@/components/FormDialog/FormDialog.vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -229,15 +220,8 @@ const onExportConfirm = async (config: ExportConfig) => {
   }
 };
 
-/** 下载导入示例包 */
-const downloadImportTemplate = async () => {
-  try {
-    const blob = await assetsApi.downloadAssetImportTemplate();
-    downloadBlob('素材导入示例包.zip', blob);
-  } catch (error) {
-    ElMessage.error((error as Error)?.message || '示例包下载失败');
-  }
-};
+/** 下载导入示例包（由导入弹窗触发，组件内负责保存与提示） */
+const downloadImportTemplate = () => assetsApi.downloadAssetImportTemplate();
 
 /** 导入包导入成功后刷新列表与标签 */
 const onPackageImported = async () => {
@@ -643,8 +627,7 @@ onMounted(() => {
       </template>
 
       <template #toolbar-extra>
-        <el-button text @click="importDialogVisible = true">导入</el-button>
-        <el-button text :icon="Download" @click="downloadImportTemplate">导入示例包</el-button>
+        <el-button text :icon="Upload" @click="importDialogVisible = true">导入</el-button>
         <el-button text :icon="Download" :loading="exporting" @click="exportDialogVisible = true">
           导出
         </el-button>
@@ -750,7 +733,12 @@ onMounted(() => {
     </ProTable>
 
     <!-- ZIP 导入包弹窗 -->
-    <PackageImportDialog v-model="importDialogVisible" @imported="onPackageImported" />
+    <PackageImportDialog
+      v-model="importDialogVisible"
+      :download-template="downloadImportTemplate"
+      template-file-name="素材导入示例包.zip"
+      @imported="onPackageImported"
+    />
 
     <!-- 导出配置弹窗 -->
     <ExportDialog
