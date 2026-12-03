@@ -11,7 +11,14 @@ import {
 } from '@element-plus/icons-vue';
 import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import * as materialsApi from '@/api/materials';
-import { BatchActionBar, EmptyState, FilterChips, FormDialog, type FormField } from '@/components';
+import {
+  BatchActionBar,
+  CategoryMaterialCount,
+  EmptyState,
+  FilterChips,
+  FormDialog,
+  type FormField,
+} from '@/components';
 import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
 import {
   checkBatchLimit,
@@ -401,23 +408,22 @@ onMounted(loadTree);
 
         <el-table-column type="selection" width="48" fixed="left" />
         <el-table-column prop="name" label="分类名称" min-width="100" />
-        <el-table-column width="110" align="center">
+        <el-table-column width="150" align="center">
           <template #header>
-            <el-tooltip content="该分类及其所有子分类关联的材料总数" placement="top">
+            <el-tooltip
+              content="该分类及其所有子分类关联的材料总数；展开后补充显示本级数量"
+              placement="top"
+            >
               <span>材料数</span>
             </el-tooltip>
           </template>
           <template #default="{ row }: { row: MaterialCategory }">
-            <el-tooltip
-              v-if="
-                (row.directMaterialCount ?? 0) > 0 && row.directMaterialCount !== row.materialCount
-              "
-              :content="`本级 ${row.directMaterialCount} 个，含子分类共 ${row.materialCount} 个`"
-              placement="top"
-            >
-              <span>{{ row.directMaterialCount ?? 0 }} / {{ row.materialCount ?? 0 }}</span>
-            </el-tooltip>
-            <span v-else>{{ row.directMaterialCount ?? 0 }} / {{ row.materialCount ?? 0 }} </span>
+            <CategoryMaterialCount
+              :total="row.materialCount"
+              :direct="row.directMaterialCount"
+              :has-children="(row.children?.length ?? 0) > 0"
+              :expanded="expandedRowKeys.includes(String(row.id))"
+            />
           </template>
         </el-table-column>
         <el-table-column label="国际化" width="160">

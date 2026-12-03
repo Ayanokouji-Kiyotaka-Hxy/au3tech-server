@@ -1,4 +1,5 @@
 export * from './BatchActionBar';
+export * from './CategoryMaterialCount';
 export * from './ColumnSettings';
 export * from './CsvImportDialog';
 export * from './DetailDrawer';
