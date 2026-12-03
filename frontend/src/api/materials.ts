@@ -1,4 +1,5 @@
 import { http } from '@/utils/request';
+import * as packageApi from './package';
 import type { AxiosRequestConfig } from 'axios';
 import type {
   CategoryTreeQuery,
@@ -13,6 +14,9 @@ import type {
   MaterialQuery,
   MaterialScheme,
   MaterialSchemePayload,
+  PackageExportParams,
+  PackageImportResult,
+  PackagePreview,
   PageResult,
 } from '@/types';
 
@@ -82,6 +86,28 @@ export function updateMaterial(id: number, data: MaterialPayload) {
 
 export function deleteMaterial(id: number, config?: AxiosRequestConfig) {
   return http.delete<void>(`/materials/${id}`, config);
+}
+
+// ---------- 材料导入导出包（ZIP + Excel） ----------
+
+/** 导出材料包（ZIP） */
+export function exportMaterialPackage(params: PackageExportParams): Promise<Blob> {
+  return packageApi.exportPackage('/materials/export', params);
+}
+
+/** 下载材料导入模板（示例 ZIP 包） */
+export function downloadMaterialImportTemplate(): Promise<Blob> {
+  return packageApi.downloadPackageTemplate('/materials/import/template');
+}
+
+/** 材料导入预览（不写库） */
+export function previewMaterialPackage(file: File): Promise<PackagePreview> {
+  return packageApi.previewPackage('/materials/import/preview', file);
+}
+
+/** 材料导入提交（整批事务） */
+export function importMaterialPackage(file: File): Promise<PackageImportResult> {
+  return packageApi.importPackage('/materials/import', file);
 }
 
 // ---------- 工艺方案 ----------

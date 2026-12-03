@@ -2,7 +2,8 @@
 import { assetsApi } from '@/api';
 import {
   BatchActionBar,
-  ListExport,
+  ExportDialog,
+  PackageImportDialog,
   ProTable,
   FormDialog,
   I18nNameFields,
@@ -10,11 +11,12 @@ import {
   type ProTableColumn,
   type SearchField,
 } from '@/components';
-import type { AssetTag, AssetTagPayload } from '@/types';
+import type { AssetTag, AssetTagPayload, PackageExportParams } from '@/types';
 import { checkBatchLimit, runBatch, showBatchResult, type BatchFailure } from '@/utils/batch';
 import { confirmDeleteWithReferences } from '@/utils/delete-reference';
 import { formatTime, localeLabel } from '@/utils/tools';
-import type { ExportColumn } from '@/utils/export';
+import { downloadBlob } from '@/utils/file';
+import type { ExportConfig } from '@/utils/export';
 import {
   CopyDocument,
   Delete,
@@ -23,6 +25,7 @@ import {
   MoreFilled,
   Plus,
   Setting,
+  Upload,
 } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { ref, useTemplateRef } from 'vue';
@@ -31,7 +34,6 @@ import { useRouter } from 'vue-router';
 const router = useRouter();
 
 const proTableRef = useTemplateRef('proTableRef');
-const listExportRef = useTemplateRef('listExportRef');
 const dialogRef = useTemplateRef('dialogRef');
 
 // ! ----- ProTable -----
@@ -52,16 +54,12 @@ const columns: ProTableColumn<AssetTag>[] = [
   { label: '操作', width: 200, fixed: 'right', align: 'center', slot: 'actions' },
 ];
 
-const exportColumns: ExportColumn<AssetTag>[] = [
-  { key: 'id', title: 'ID' },
-  { key: 'name', title: '标签名' },
-  { key: 'assetCount', title: '素材个数', value: (row) => row.assetCount ?? 0 },
-  {
-    key: 'locale',
-    title: '国际化',
-    value: (row) => (row.locale?.length ? row.locale.map(localeLabel).join(' / ') : '仅主名称'),
-  },
-  { key: 'createdAt', title: '创建时间', value: (row) => formatTime(row.createdAt) },
+const exportFieldOptions = [
+  { value: 'name', label: '标签名' },
+  { value: 'assetCount', label: '素材个数' },
+  { value: 'locale', label: '国际化' },
+  { value: 'createdAt', label: '创建时间' },
+  { value: 'updatedAt', label: '更新时间' },
 ];
 
 const searchFields: SearchField[] = [
@@ -87,6 +85,91 @@ const requestTags = async (params: { keyword?: string; page: number; size: numbe
     size: params.size,
   };
 };
+
+// ! ----- 导入导出（ZIP 包）-----
+//#region
+const exporting = ref(false);
+const exportDialogVisible = ref(false);
+const exportInitialScope = ref('current');
+const importDialogVisible = ref(false);
+
+/** 导出包命名 */
+const exportFileName = (scope: string) => {
+  const scopeLabel = { current: '当前页', all: '全部', selected: '选中' }[scope] ?? '导出';
+  return `标签_${scopeLabel}_${new Date().toISOString().slice(0, 10)}.zip`;
+};
+
+/**
+ * 组装导出参数：筛选条件沿用列表当前状态，
+ * 范围决定是传当前页分页、选中行 ID 还是全部筛选结果。
+ */
+const buildExportParams = (scope: string, fields: string[]): PackageExportParams => {
+  const query = (proTableRef.value?.getQuery?.() ?? {}) as Record<string, unknown>;
+  const params: PackageExportParams = {
+    scope: scope === 'current' || scope === 'selected' ? scope : 'all',
+    fields,
+  };
+
+  if (typeof query.keyword === 'string') params.keyword = query.keyword;
+
+  if (params.scope === 'current') {
+    params.page = Number(query.page) || 1;
+    params.size = Number(query.size) || 20;
+  } else if (params.scope === 'selected') {
+    const rows = proTableRef.value?.getSelection() ?? [];
+    if (rows.length === 0) {
+      ElMessage.warning('请先选择要导出的标签');
+      return { ...params, scope: 'all', ids: [] };
+    }
+    params.ids = rows.map((row) => row.id);
+  }
+
+  return params;
+};
+
+const onExportConfirm = async (config: ExportConfig) => {
+  if (exporting.value) return;
+
+  if (config.fields.length === 0) {
+    ElMessage.warning('请至少选择一个导出字段');
+    return;
+  }
+
+  const params = buildExportParams(config.scope, config.fields);
+  if (params.scope === 'selected' && (!params.ids || params.ids.length === 0)) return;
+
+  exporting.value = true;
+  try {
+    const blob = await assetsApi.exportTagPackage(params);
+    downloadBlob(exportFileName(config.scope), blob);
+    ElMessage.success('导出完成');
+  } catch (error) {
+    ElMessage.error((error as Error)?.message || '导出失败');
+  } finally {
+    exporting.value = false;
+  }
+};
+
+/** 下载导入示例包（由导入弹窗触发，组件内负责保存与提示） */
+const downloadImportTemplate = () => assetsApi.downloadTagImportTemplate();
+
+/** 导入预览（不写库） */
+const previewImportPackage = (file: File) => assetsApi.previewTagPackage(file);
+
+/** 导入提交（整批事务） */
+const submitImportPackage = (file: File) => assetsApi.importTagPackage(file);
+
+/** 导入成功后刷新列表 */
+const onPackageImported = async () => {
+  await proTableRef.value?.refresh();
+};
+
+/** 打开导出弹窗（可指定范围） */
+const openExportDialog = (scope: string) => {
+  exportInitialScope.value = scope;
+  exportDialogVisible.value = true;
+};
+//#endregion
 
 // ! ----- 新建 / 编辑 -----
 /** 新增时的英文名称（多语言翻译）；仅新增模式生效 */
@@ -270,15 +353,10 @@ const goI18n = (row: AssetTag) => {
       </template>
 
       <template #toolbar-extra>
-        <ListExport
-          ref="listExportRef"
-          entity="标签"
-          storage-key="assets.tags.export"
-          :columns="exportColumns"
-          :get-current-rows="() => proTableRef?.getCurrentRows() ?? []"
-          :get-selected-rows="() => proTableRef?.getSelectionInListOrder() ?? []"
-          :disabled="batchDeleting"
-        />
+        <el-button text :icon="Upload" @click="importDialogVisible = true">导入</el-button>
+        <el-button text :icon="Download" :loading="exporting" @click="openExportDialog('current')">
+          导出
+        </el-button>
       </template>
 
       <!-- 批量操作栏 -->
@@ -289,7 +367,7 @@ const goI18n = (row: AssetTag) => {
             type="primary"
             :icon="Download"
             :disabled="batchDeleting || selectAllLoading"
-            @click="listExportRef?.openSelected()"
+            @click="openExportDialog('selected')"
           >
             导出选中
           </el-button>
@@ -335,6 +413,27 @@ const goI18n = (row: AssetTag) => {
         </el-dropdown>
       </template>
     </pro-table>
+
+    <!-- ZIP 导入包弹窗 -->
+    <PackageImportDialog
+      v-model="importDialogVisible"
+      entity="标签"
+      structure-tip="导入包结构：tags.xlsx（标签数据表 + i18n 多语言表），标签名为必填项，系统中已存在的标签会校验失败。"
+      :on-preview="previewImportPackage"
+      :on-import="submitImportPackage"
+      :download-template="downloadImportTemplate"
+      template-file-name="标签导入示例包.zip"
+      @imported="onPackageImported"
+    />
+
+    <!-- 导出配置弹窗 -->
+    <ExportDialog
+      v-model="exportDialogVisible"
+      :fields="exportFieldOptions"
+      storage-key="assets.tags.package.export"
+      :initial-scope="exportInitialScope"
+      @confirm="onExportConfirm"
+    />
 
     <form-dialog
       ref="dialogRef"

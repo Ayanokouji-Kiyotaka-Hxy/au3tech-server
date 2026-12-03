@@ -16,6 +16,8 @@ type ConfigStore interface {
 	DeleteConfig(ctx context.Context, machineID string) (bool, error)
 	ListConfigs(ctx context.Context) ([]model.MachineConfig, error)
 	ListMachineBasics(ctx context.Context) ([]model.MachineBasic, error)
+	// CreateConfigsBatch 事务内批量创建机型配置（导入用）
+	CreateConfigsBatch(ctx context.Context, configs []*model.MachineConfig) error
 }
 
 var _ ConfigStore = (*MySQLStore)(nil)
@@ -103,4 +105,19 @@ func (s *MySQLStore) ListMachineBasics(ctx context.Context) ([]model.MachineBasi
 	}
 
 	return basics, nil
+}
+
+// * 事务内批量创建机型配置（导入用）
+func (s *MySQLStore) CreateConfigsBatch(ctx context.Context, configs []*model.MachineConfig) error {
+	if len(configs) == 0 {
+		return nil
+	}
+	return s.gormDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, cfg := range configs {
+			if err := tx.Create(cfg).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

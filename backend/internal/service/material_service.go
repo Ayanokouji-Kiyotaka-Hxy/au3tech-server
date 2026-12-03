@@ -132,10 +132,11 @@ func (s *FeatureService) cleanupFeatureIcon(ctx context.Context, iconURL *string
 type MaterialService struct {
 	store         store.MaterialStore
 	categoryStore store.CategoryStore // 校验分类是否存在
+	featureStore  store.FeatureStore  // 导入导出按名称匹配特性
 }
 
-func NewMaterialService(s store.MaterialStore, c store.CategoryStore) *MaterialService {
-	return &MaterialService{store: s, categoryStore: c}
+func NewMaterialService(s store.MaterialStore, c store.CategoryStore, f store.FeatureStore) *MaterialService {
+	return &MaterialService{store: s, categoryStore: c, featureStore: f}
 }
 
 // * 创建材料

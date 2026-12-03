@@ -32,6 +32,12 @@ type MaterialStore interface {
 	// * 引用预检
 	GetSchemeOwner(ctx context.Context, schemeID int) (*model.ReferenceSample, bool, error)
 	CountMaterialSchemes(ctx context.Context, materialID int) (int64, error)
+
+	// * 导入导出
+	// GetMaterialI18nByIDs 批量取材料的多语言内容（导出用）
+	GetMaterialI18nByIDs(ctx context.Context, ids []int) (map[int]map[string]model.MaterialI18n, error)
+	// CreateMaterialsImport 事务内批量导入材料（含多语言与特性关联）
+	CreateMaterialsImport(ctx context.Context, rows []model.MaterialImportRow) error
 }
 
 var _ MaterialStore = (*MySQLStore)(nil)
@@ -627,3 +633,104 @@ func (s *MySQLStore) SetDefaultScheme(ctx context.Context, id int) error {
 
 	return tx.Commit()
 }
+
+// ! ----- 导入导出相关 -----
+//#region
+
+// * 批量取材料的多语言内容
+func (s *MySQLStore) GetMaterialI18nByIDs(ctx context.Context, ids []int) (map[int]map[string]model.MaterialI18n, error) {
+	result := make(map[int]map[string]model.MaterialI18n, len(ids))
+	if len(ids) == 0 {
+		return result, nil
+	}
+
+	type Record struct {
+		MaterialID int    `gorm:"column:material_id"`
+		Locale     string `gorm:"column:locale"`
+		Name       string `gorm:"column:name"`
+	}
+	var records []Record
+	err := s.gormDB.WithContext(ctx).Table("material_i18n").
+		Where("material_id IN ?", ids).Scan(&records).Error
+	if err != nil {
+		return nil, err
+	}
+
+	for _, r := range records {
+		if result[r.MaterialID] == nil {
+			result[r.MaterialID] = make(map[string]model.MaterialI18n)
+		}
+		result[r.MaterialID][r.Locale] = model.MaterialI18n{Name: r.Name}
+	}
+	return result, nil
+}
+
+// * 事务内批量导入材料（材料主表 + 多语言 + 特性关联）
+func (s *MySQLStore) CreateMaterialsImport(ctx context.Context, rows []model.MaterialImportRow) error {
+	if len(rows) == 0 {
+		return nil
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	for _, row := range rows {
+		m := row.Material
+		if m == nil {
+			continue
+		}
+		if m.StableMaterialID == nil {
+			id := uuid.NewString()
+			m.StableMaterialID = &id
+		}
+		if m.Source == "" {
+			m.Source = "user"
+		}
+
+		res, err := tx.ExecContext(
+			ctx,
+			`INSERT INTO materials (stable_material_id, category_id, source, name, brand, thickness_mm, characteristics)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			m.StableMaterialID,
+			m.CategoryID,
+			m.Source,
+			m.Name,
+			m.Brand,
+			m.ThicknessMm,
+			m.Characteristics,
+		)
+		if err != nil {
+			return err
+		}
+		materialID, _ := res.LastInsertId()
+		m.ID = int(materialID)
+
+		for loc, i18n := range m.I18n {
+			if _, err := tx.ExecContext(ctx,
+				"INSERT INTO material_i18n (material_id, locale, name) VALUES (?, ?, ?)",
+				m.ID, loc, i18n.Name); err != nil {
+				return err
+			}
+		}
+
+		if len(row.FeatureIDs) > 0 {
+			valueStrings := make([]string, 0, len(row.FeatureIDs))
+			valueArgs := make([]interface{}, 0, len(row.FeatureIDs)*2)
+			for _, fID := range row.FeatureIDs {
+				valueStrings = append(valueStrings, "(?, ?)")
+				valueArgs = append(valueArgs, m.ID, fID)
+			}
+			query := fmt.Sprintf("INSERT INTO material_material_features (material_id, feature_id) VALUES %s", strings.Join(valueStrings, ","))
+			if _, err := tx.ExecContext(ctx, query, valueArgs...); err != nil {
+				return err
+			}
+		}
+	}
+
+	return tx.Commit()
+}
+
+//#endregion

@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 )
 
 type AssetHandler struct {
@@ -44,6 +43,9 @@ func (h *AssetHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/assets", middleware.RequireAdmin(h.createAsset))
 	mux.HandleFunc("DELETE /api/assets/{id}", middleware.RequireAdmin(h.deleteAsset))
 	mux.HandleFunc("PUT /api/assets/{id}", middleware.RequireAdmin(h.updateAsset))
+
+	// * 标签导入导出（ZIP 包）
+	h.registerTagPackageRoutes(mux)
 }
 
 // ! ----- 标签 handler -----
@@ -334,9 +336,6 @@ func (h *AssetHandler) updateAsset(w http.ResponseWriter, r *http.Request) {
 // ! ----- 素材导入导出（ZIP 包）-----
 //#region
 
-// maxPackageUploadSize 导入包上传大小上限
-const maxPackageUploadSize = 200 * 1024 * 1024
-
 // * 导出素材包（ZIP）
 func (h *AssetHandler) exportAssetPackage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -392,8 +391,6 @@ func (h *AssetHandler) exportAssetPackage(w http.ResponseWriter, r *http.Request
 		Fields:       fields,
 	}
 
-	filename := "assets_export_" + time.Now().Format("20060102_150405") + ".zip"
-
 	// 先预检（收集素材、校验上限），失败时返回 JSON 错误而不是损坏的 ZIP
 	plan, err := h.svc.PrepareAssetExport(r.Context(), query)
 	if err != nil {
@@ -401,88 +398,42 @@ func (h *AssetHandler) exportAssetPackage(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
-	w.WriteHeader(http.StatusOK)
-
-	if err := h.svc.WriteAssetPackage(r.Context(), plan, w); err != nil {
-		slog.Error("failed to write asset package", "error", err)
-	}
-}
-
-// * 读取上传的导入包
-func readAssetPackageFile(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
-	r.Body = http.MaxBytesReader(w, r.Body, maxPackageUploadSize)
-
-	if err := r.ParseMultipartForm(maxPackageUploadSize); err != nil {
-		return nil, false
-	}
-
-	file, _, err := r.FormFile("file")
-	if err != nil {
-		return nil, false
-	}
-	defer file.Close()
-
-	data, err := io.ReadAll(file)
-	if err != nil || len(data) == 0 {
-		return nil, false
-	}
-	return data, true
+	writePackageExport(w, packageExportFilename("assets"), func(w io.Writer) error {
+		return h.svc.WriteAssetPackage(r.Context(), plan, w)
+	})
 }
 
 // * 导入预览（不写库）
 func (h *AssetHandler) previewAssetPackage(w http.ResponseWriter, r *http.Request) {
-	data, ok := readAssetPackageFile(w, r)
+	data, ok := readPackageUpload(w, r)
 	if !ok {
 		response.Error(w, http.StatusBadRequest, "请上传 ZIP 导入包")
 		return
 	}
 
-	autoCreateTags := r.FormValue("autoCreateTags") == "true" || r.FormValue("autoCreateTags") == "1"
+	autoCreateTags := packageFormBool(r, "autoCreateTags")
 
 	preview, err := h.svc.PreviewAssetImport(r.Context(), data, autoCreateTags)
-	if err != nil {
-		response.Error(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	response.JSON(w, http.StatusOK, preview)
+	writeJSONPreview(w, preview, err)
 }
 
 // * 导入提交（整批事务）
 func (h *AssetHandler) importAssetPackage(w http.ResponseWriter, r *http.Request) {
-	data, ok := readAssetPackageFile(w, r)
+	data, ok := readPackageUpload(w, r)
 	if !ok {
 		response.Error(w, http.StatusBadRequest, "请上传 ZIP 导入包")
 		return
 	}
 
-	autoCreateTags := r.FormValue("autoCreateTags") == "true" || r.FormValue("autoCreateTags") == "1"
+	autoCreateTags := packageFormBool(r, "autoCreateTags")
 
 	result, err := h.svc.ImportAssets(r.Context(), data, autoCreateTags)
-	if err != nil {
-		response.Error(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	response.JSON(w, http.StatusCreated, result)
+	writeJSONResult(w, result, err)
 }
 
 // * 下载导入模板（示例 ZIP 包）
 func (h *AssetHandler) downloadAssetImportTemplate(w http.ResponseWriter, r *http.Request) {
-	data, err := service.BuildAssetImportTemplate()
-	if err != nil {
-		slog.Error("failed to build asset import template", "error", err)
-		response.Error(w, http.StatusInternalServerError, "生成模板失败")
-		return
-	}
-
-	filename := "assets_import_template.zip"
-	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
-	w.WriteHeader(http.StatusOK)
-	if _, err := w.Write(data); err != nil {
-		slog.Error("failed to write asset import template", "error", err)
-	}
+	writePackageTemplate(w, packageTemplateFilename("assets"), service.BuildAssetImportTemplate)
 }
 
 //#endregion

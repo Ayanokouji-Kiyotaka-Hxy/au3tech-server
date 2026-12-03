@@ -28,6 +28,9 @@ func (h *ConfigHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/configs/{machineId}", middleware.RequireAdmin(h.updateConfig))
 	mux.HandleFunc("DELETE /api/configs/{machineId}", middleware.RequireAdmin(h.deleteConfig))
 	mux.HandleFunc("GET /api/configs/machines", h.listMachineBasics)
+
+	// * 机型配置导入导出（ZIP 包）
+	h.registerConfigPackageRoutes(mux)
 }
 
 // * 获取配置

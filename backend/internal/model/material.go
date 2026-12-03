@@ -87,6 +87,12 @@ type MaterialI18n struct {
 	Name string `json:"name"`
 }
 
+// MaterialImportRow 材料导入包中的一行（特性以名称给出，事务内解析为 ID）
+type MaterialImportRow struct {
+	Material   *Material
+	FeatureIDs []int
+}
+
 // ! ----- 工艺方案 material_schemes -----
 type MaterialScheme struct {
 	ID                     int               `json:"id"`

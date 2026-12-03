@@ -4,10 +4,11 @@ import { checkBatchLimit, runBatch, showBatchResult, type BatchFailure } from '@
 import {
   BatchActionBar,
   DetailDrawer,
+  ExportDialog,
   FormDialog,
   I18nNameFields,
-  ListExport,
   MaterialDetailContent,
+  PackageImportDialog,
   ProTable,
   TagList,
   type FormField,
@@ -25,9 +26,11 @@ import type {
   MaterialPayload,
   MaterialScheme,
   MaterialSchemePayload,
+  PackageExportParams,
 } from '@/types';
 import { formatTime } from '@/utils/tools';
-import type { ExportColumn } from '@/utils/export';
+import { downloadBlob } from '@/utils/file';
+import type { ExportConfig } from '@/utils/export';
 import {
   CopyDocument,
   Delete,
@@ -37,6 +40,7 @@ import {
   MoreFilled,
   Plus,
   Setting,
+  Upload,
 } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
@@ -113,7 +117,6 @@ const loadFeatures = async () => {
 // ! ----- ProTable 配置 -----
 //#region
 const proTableRef = useTemplateRef('proTableRef');
-const listExportRef = useTemplateRef('listExportRef');
 
 /** 特性标签：最多展示 2 个，其余折叠为 +N，hover 查看全部 */
 const featureTagItems = (row: Material): TagListItem[] =>
@@ -172,36 +175,17 @@ const columns: ProTableColumn<Material>[] = [
   { label: '操作', width: 300, fixed: 'right', align: 'center', slot: 'actions' },
 ];
 
-const exportColumns: ExportColumn<Material>[] = [
-  { key: 'name', title: '材料名称' },
-  { key: 'brand', title: '品牌' },
-  {
-    key: 'thicknessMm',
-    title: '厚度',
-    value: (row) => (row.thicknessMm != null ? `${row.thicknessMm} mm` : '—'),
-  },
-  {
-    key: 'categoryId',
-    title: '分类',
-    value: (row) => categoryMap.value.get(row.categoryId) ?? `#${row.categoryId}`,
-  },
-  {
-    key: 'featureIds',
-    title: '特性',
-    value: (row) =>
-      row.featureIds?.map((id) => featureMap.value.get(id) ?? String(id)).join(' / ') ?? '',
-  },
-  {
-    key: 'locale',
-    title: '国际化',
-    value: (row) =>
-      row.locale?.length
-        ? row.locale.map((loc) => getDictLabel('locale', loc, loc)).join(' / ')
-        : '仅主名称',
-  },
-  { key: 'schemeCount', title: '方案', value: (row) => `${row.schemeCount} 个` },
-  { key: 'createdAt', title: '创建时间', value: (row) => formatTime(row.createdAt) },
-  { key: 'updatedAt', title: '更新时间', value: (row) => formatTime(row.updatedAt) },
+const exportFieldOptions = [
+  { value: 'name', label: '材料名称' },
+  { value: 'category', label: '分类' },
+  { value: 'brand', label: '品牌' },
+  { value: 'thicknessMm', label: '厚度(mm)' },
+  { value: 'characteristics', label: '特性描述' },
+  { value: 'features', label: '特性标签' },
+  { value: 'stableMaterialId', label: '稳定ID' },
+  { value: 'locale', label: '国际化' },
+  { value: 'createdAt', label: '创建时间' },
+  { value: 'updatedAt', label: '更新时间' },
 ];
 
 const searchFields = computed<SearchField[]>(() => [
@@ -222,6 +206,97 @@ const searchFields = computed<SearchField[]>(() => [
     width: 150,
   },
 ]);
+//#endregion
+
+// ! ----- 导入导出（ZIP 包）-----
+//#region
+const exporting = ref(false);
+const exportDialogVisible = ref(false);
+const exportInitialScope = ref('current');
+const importDialogVisible = ref(false);
+
+/** 导出包命名 */
+const exportFileName = (scope: string) => {
+  const scopeLabel = { current: '当前页', all: '全部', selected: '选中' }[scope] ?? '导出';
+  return `材料_${scopeLabel}_${new Date().toISOString().slice(0, 10)}.zip`;
+};
+
+/**
+ * 组装导出参数：筛选条件沿用列表当前状态，
+ * 范围决定是传当前页分页、选中行 ID 还是全部筛选结果。
+ */
+const buildExportParams = (scope: string, fields: string[]): PackageExportParams => {
+  const query = (proTableRef.value?.getQuery?.() ?? {}) as Record<string, unknown>;
+  const params: PackageExportParams = {
+    scope: scope === 'current' || scope === 'selected' ? scope : 'all',
+    fields,
+  };
+
+  if (typeof query.keyword === 'string') params.keyword = query.keyword;
+  if (typeof query.locale === 'string') params.locale = query.locale;
+  if (typeof query.sortBy === 'string') params.sortBy = query.sortBy;
+  if (typeof query.sortOrder === 'string') params.sortOrder = query.sortOrder;
+  if (query.categoryId != null && query.categoryId !== '') {
+    params.categoryId = Number(query.categoryId);
+  }
+
+  if (params.scope === 'current') {
+    params.page = Number(query.page) || 1;
+    params.size = Number(query.size) || 10;
+  } else if (params.scope === 'selected') {
+    const rows = proTableRef.value?.getSelection() ?? [];
+    if (rows.length === 0) {
+      ElMessage.warning('请先选择要导出的材料');
+      return { ...params, scope: 'all', ids: [] };
+    }
+    params.ids = rows.map((row) => row.id);
+  }
+
+  return params;
+};
+
+const onExportConfirm = async (config: ExportConfig) => {
+  if (exporting.value) return;
+
+  if (config.fields.length === 0) {
+    ElMessage.warning('请至少选择一个导出字段');
+    return;
+  }
+
+  const params = buildExportParams(config.scope, config.fields);
+  if (params.scope === 'selected' && (!params.ids || params.ids.length === 0)) return;
+
+  exporting.value = true;
+  try {
+    const blob = await materialsApi.exportMaterialPackage(params);
+    downloadBlob(exportFileName(config.scope), blob);
+    ElMessage.success('导出完成');
+  } catch (error) {
+    ElMessage.error((error as Error)?.message || '导出失败');
+  } finally {
+    exporting.value = false;
+  }
+};
+
+/** 下载导入示例包（由导入弹窗触发，组件内负责保存与提示） */
+const downloadImportTemplate = () => materialsApi.downloadMaterialImportTemplate();
+
+/** 导入预览（不写库） */
+const previewImportPackage = (file: File) => materialsApi.previewMaterialPackage(file);
+
+/** 导入提交（整批事务） */
+const submitImportPackage = (file: File) => materialsApi.importMaterialPackage(file);
+
+/** 导入成功后刷新列表 */
+const onPackageImported = async () => {
+  await proTableRef.value?.refresh();
+};
+
+/** 打开导出弹窗（可指定范围） */
+const openExportDialog = (scope: string) => {
+  exportInitialScope.value = scope;
+  exportDialogVisible.value = true;
+};
 //#endregion
 
 // ! ----- 材料表单 -----
@@ -511,15 +586,10 @@ onMounted(() => {
       </template>
 
       <template #toolbar-extra>
-        <ListExport
-          ref="listExportRef"
-          entity="材料"
-          storage-key="materials.list.export"
-          :columns="exportColumns"
-          :get-current-rows="() => proTableRef?.getCurrentRows() ?? []"
-          :get-selected-rows="() => proTableRef?.getSelectionInListOrder() ?? []"
-          :disabled="batchDeleting"
-        />
+        <el-button text :icon="Upload" @click="importDialogVisible = true">导入</el-button>
+        <el-button text :icon="Download" :loading="exporting" @click="openExportDialog('current')">
+          导出
+        </el-button>
       </template>
 
       <!-- 批量操作栏 -->
@@ -530,7 +600,7 @@ onMounted(() => {
             type="primary"
             :icon="Download"
             :disabled="batchDeleting || selectAllLoading"
-            @click="listExportRef?.openSelected()"
+            @click="openExportDialog('selected')"
           >
             导出选中
           </el-button>
@@ -584,6 +654,27 @@ onMounted(() => {
         </el-dropdown>
       </template>
     </pro-table>
+
+    <!-- ZIP 导入包弹窗 -->
+    <PackageImportDialog
+      v-model="importDialogVisible"
+      entity="材料"
+      structure-tip="导入包结构：materials.xlsx（材料数据表 + i18n 多语言表）。材料名称与分类为必填项，分类填写已有分类名称（二级分类可写成「一级/二级」），特性标签填写已有特性名称。工艺方案暂不支持通过导入包维护。"
+      :on-preview="previewImportPackage"
+      :on-import="submitImportPackage"
+      :download-template="downloadImportTemplate"
+      template-file-name="材料导入示例包.zip"
+      @imported="onPackageImported"
+    />
+
+    <!-- 导出配置弹窗 -->
+    <ExportDialog
+      v-model="exportDialogVisible"
+      :fields="exportFieldOptions"
+      storage-key="materials.list.package.export"
+      :initial-scope="exportInitialScope"
+      @confirm="onExportConfirm"
+    />
 
     <form-dialog
       ref="dialogRef"

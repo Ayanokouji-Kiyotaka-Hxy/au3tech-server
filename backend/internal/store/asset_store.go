@@ -32,12 +32,16 @@ type AssetStore interface {
 	// * 导入导出
 	// GetAssetI18nByIDs 批量取素材的多语言内容（导出用）
 	GetAssetI18nByIDs(ctx context.Context, ids []int) (map[int]map[string]model.AssetI18n, error)
+	// GetTagI18nByIDs 批量取标签的多语言内容（导出用）
+	GetTagI18nByIDs(ctx context.Context, ids []int) (map[int]map[string]model.TagI18n, error)
 	// ListTagsByNames 按名称批量取标签（导入校验用）
 	ListTagsByNames(ctx context.Context, names []string) ([]model.AssetTag, error)
 	// ListAssetsByIDs 按 ID 集合取素材（选中行导出用）
 	ListAssetsByIDs(ctx context.Context, ids []int) ([]model.DesignAsset, error)
 	// CreateAssetsImport 事务内批量导入素材，返回新建的标签名列表
 	CreateAssetsImport(ctx context.Context, rows []model.AssetImportRow, autoCreateTags bool) ([]string, error)
+	// CreateTagsBatch 事务内批量创建标签（含多语言）
+	CreateTagsBatch(ctx context.Context, tags []*model.AssetTag) error
 }
 
 // 确保 MySQLStore 实现了 AssetStore
@@ -708,6 +712,55 @@ func (s *MySQLStore) ListTagsByNames(ctx context.Context, names []string) ([]mod
 		return nil, err
 	}
 	return tags, nil
+}
+
+// * 批量取标签的多语言内容
+func (s *MySQLStore) GetTagI18nByIDs(ctx context.Context, ids []int) (map[int]map[string]model.TagI18n, error) {
+	result := make(map[int]map[string]model.TagI18n, len(ids))
+	if len(ids) == 0 {
+		return result, nil
+	}
+
+	type Record struct {
+		TagID  int    `gorm:"column:tag_id"`
+		Locale string `gorm:"column:locale"`
+		Name   string `gorm:"column:name"`
+	}
+	var records []Record
+	err := s.gormDB.WithContext(ctx).Table("asset_tag_i18n").
+		Where("tag_id IN ?", ids).Scan(&records).Error
+	if err != nil {
+		return nil, err
+	}
+
+	for _, r := range records {
+		if result[r.TagID] == nil {
+			result[r.TagID] = make(map[string]model.TagI18n)
+		}
+		result[r.TagID][r.Locale] = model.TagI18n{Name: r.Name}
+	}
+	return result, nil
+}
+
+// * 事务内批量创建标签（含多语言）
+func (s *MySQLStore) CreateTagsBatch(ctx context.Context, tags []*model.AssetTag) error {
+	if len(tags) == 0 {
+		return nil
+	}
+	return s.gormDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, tag := range tags {
+			if err := tx.Create(tag).Error; err != nil {
+				return err
+			}
+			for locale, i18n := range tag.I18n {
+				if err := tx.Exec("INSERT INTO asset_tag_i18n (tag_id, locale, name) VALUES (?, ?, ?)",
+					tag.ID, locale, i18n.Name).Error; err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
 }
 
 // * 按 ID 集合取素材（含标签与多语言装配）

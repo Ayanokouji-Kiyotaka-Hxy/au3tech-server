@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { ref, useTemplateRef } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Delete, Download, Edit, MoreFilled, Plus } from '@element-plus/icons-vue';
+import { Delete, Download, Edit, MoreFilled, Plus, Upload } from '@element-plus/icons-vue';
 import {
   BatchActionBar,
+  ExportDialog,
   FormDialog,
   JsonEditor,
-  ListExport,
+  PackageImportDialog,
   ProTable,
   type ProTableColumn,
   type SearchField,
@@ -14,13 +15,13 @@ import {
 import type { FormField } from '@/components/FormDialog/types';
 import * as configsApi from '@/api/configs';
 import { checkBatchLimit, runBatch, showBatchResult, type BatchFailure } from '@/utils/batch';
-import type { MachineConfig, MachineConfigPayload } from '@/types';
+import type { MachineConfig, MachineConfigPayload, PackageExportParams } from '@/types';
 import { formatTime } from '@/utils/tools';
-import type { ExportColumn } from '@/utils/export';
+import { downloadBlob } from '@/utils/file';
+import type { ExportConfig } from '@/utils/export';
 
 // ! ----- ProTable -----
 const proTableRef = useTemplateRef('proTableRef');
-const listExportRef = useTemplateRef('listExportRef');
 const dialogRef = useTemplateRef('dialogRef');
 
 const columns: ProTableColumn<MachineConfig>[] = [
@@ -65,12 +66,99 @@ const requestConfigs = async (params: { keyword?: string; page: number; size: nu
   };
 };
 
-const exportColumns: ExportColumn<MachineConfig>[] = [
-  { key: 'machineId', title: '机器 ID' },
-  { key: 'machineName', title: '设备名称' },
-  { key: 'createdAt', title: '创建时间', value: (row) => formatTime(row.createdAt) },
-  { key: 'updatedAt', title: '更新时间', value: (row) => formatTime(row.updatedAt) },
+const exportFieldOptions = [
+  { value: 'machineId', label: '机型ID' },
+  { value: 'machineName', label: '机型名称' },
+  { value: 'configData', label: '配置数据' },
+  { value: 'createdAt', label: '创建时间' },
+  { value: 'updatedAt', label: '更新时间' },
 ];
+
+// ! ----- 导入导出（ZIP 包）-----
+//#region
+const exporting = ref(false);
+const exportDialogVisible = ref(false);
+const exportInitialScope = ref('current');
+const importDialogVisible = ref(false);
+
+/** 导出包命名 */
+const exportFileName = (scope: string) => {
+  const scopeLabel = { current: '当前页', all: '全部', selected: '选中' }[scope] ?? '导出';
+  return `机型配置_${scopeLabel}_${new Date().toISOString().slice(0, 10)}.zip`;
+};
+
+/**
+ * 组装导出参数：范围决定是传当前页分页、选中行机型 ID 还是全部配置。
+ */
+const buildExportParams = (scope: string, fields: string[]): PackageExportParams => {
+  const query = (proTableRef.value?.getQuery?.() ?? {}) as Record<string, unknown>;
+  const params: PackageExportParams = {
+    scope: scope === 'current' || scope === 'selected' ? scope : 'all',
+    fields,
+  };
+
+  if (params.scope === 'current') {
+    params.page = Number(query.page) || 1;
+    params.size = Number(query.size) || 20;
+  } else if (params.scope === 'selected') {
+    const rows = proTableRef.value?.getSelection() ?? [];
+    if (rows.length === 0) {
+      ElMessage.warning('请先选择要导出的机型配置');
+      return { ...params, scope: 'all' };
+    }
+    params.machineIds = rows.map((row) => row.machineId);
+  }
+
+  return params;
+};
+
+/** 选中行导出的机型 ID */
+const selectedMachineIds = (params: PackageExportParams): string[] =>
+  Array.isArray(params.machineIds) ? (params.machineIds as string[]) : [];
+
+const onExportConfirm = async (config: ExportConfig) => {
+  if (exporting.value) return;
+
+  if (config.fields.length === 0) {
+    ElMessage.warning('请至少选择一个导出字段');
+    return;
+  }
+
+  const params = buildExportParams(config.scope, config.fields);
+  if (params.scope === 'selected' && selectedMachineIds(params).length === 0) return;
+
+  exporting.value = true;
+  try {
+    const blob = await configsApi.exportConfigPackage(params);
+    downloadBlob(exportFileName(config.scope), blob);
+    ElMessage.success('导出完成');
+  } catch (error) {
+    ElMessage.error((error as Error)?.message || '导出失败');
+  } finally {
+    exporting.value = false;
+  }
+};
+
+/** 下载导入示例包（由导入弹窗触发，组件内负责保存与提示） */
+const downloadImportTemplate = () => configsApi.downloadConfigImportTemplate();
+
+/** 导入预览（不写库） */
+const previewImportPackage = (file: File) => configsApi.previewConfigPackage(file);
+
+/** 导入提交（整批事务） */
+const submitImportPackage = (file: File) => configsApi.importConfigPackage(file);
+
+/** 导入成功后刷新列表 */
+const onPackageImported = async () => {
+  await proTableRef.value?.refresh();
+};
+
+/** 打开导出弹窗（可指定范围） */
+const openExportDialog = (scope: string) => {
+  exportInitialScope.value = scope;
+  exportDialogVisible.value = true;
+};
+//#endregion
 
 // ! ----- 批量删除 -----
 //#region
@@ -229,15 +317,10 @@ const onDelete = async (row: MachineConfig) => {
       </template>
 
       <template #toolbar-extra>
-        <ListExport
-          ref="listExportRef"
-          entity="机器配置"
-          storage-key="configs.list.export"
-          :columns="exportColumns"
-          :get-current-rows="() => proTableRef?.getCurrentRows() ?? []"
-          :get-selected-rows="() => proTableRef?.getSelectionInListOrder() ?? []"
-          :disabled="batchDeleting"
-        />
+        <el-button text :icon="Upload" @click="importDialogVisible = true">导入</el-button>
+        <el-button text :icon="Download" :loading="exporting" @click="openExportDialog('current')">
+          导出
+        </el-button>
       </template>
 
       <!-- 批量操作栏 -->
@@ -248,7 +331,7 @@ const onDelete = async (row: MachineConfig) => {
             type="primary"
             :icon="Download"
             :disabled="batchDeleting || selectAllLoading"
-            @click="listExportRef?.openSelected()"
+            @click="openExportDialog('selected')"
           >
             导出选中
           </el-button>
@@ -289,6 +372,27 @@ const onDelete = async (row: MachineConfig) => {
         </el-dropdown>
       </template>
     </pro-table>
+
+    <!-- ZIP 导入包弹窗 -->
+    <PackageImportDialog
+      v-model="importDialogVisible"
+      entity="机型配置"
+      structure-tip="导入包结构：configs.xlsx（机型配置数据表）。机型 ID 与机型名称为必填项，机型 ID 在系统中已存在会校验失败，配置数据需为合法的 JSON 对象文本。"
+      :on-preview="previewImportPackage"
+      :on-import="submitImportPackage"
+      :download-template="downloadImportTemplate"
+      template-file-name="机型配置导入示例包.zip"
+      @imported="onPackageImported"
+    />
+
+    <!-- 导出配置弹窗 -->
+    <ExportDialog
+      v-model="exportDialogVisible"
+      :fields="exportFieldOptions"
+      storage-key="configs.list.package.export"
+      :initial-scope="exportInitialScope"
+      @confirm="onExportConfirm"
+    />
 
     <!-- 配置编辑弹窗 -->
     <FormDialog

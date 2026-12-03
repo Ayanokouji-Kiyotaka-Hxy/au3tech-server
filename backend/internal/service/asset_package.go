@@ -1,8 +1,7 @@
-package service
+﻿package service
 
 import (
 	"archive/zip"
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -13,11 +12,9 @@ import (
 
 	"goserver/internal/model"
 	"goserver/pkg/imagestore"
-
-	"github.com/xuri/excelize/v2"
 )
 
-// ! ----- 素材 ZIP 包的公共约定 -----
+// ! ----- 素材域导入导出包 -----
 //#region
 
 const (
@@ -27,12 +24,6 @@ const (
 	PackageI18nSheetName = "i18n"
 	// PackageWorkbookName 包内 Excel 文件名
 	PackageWorkbookName = "assets.xlsx"
-	// PackageImageDir 包内图片目录
-	PackageImageDir = "images"
-	// PackageReadmeName 包内说明文件
-	PackageReadmeName = "README.txt"
-	// PackageWarnName 包内图片读取失败清单
-	PackageWarnName = "warnings.txt"
 )
 
 // maxExportRows 单次导出最大条数，避免一次性拉取过多数据
@@ -41,24 +32,18 @@ const maxExportRows = 5000
 // exportPageSize 导出时内部拉取的每页条数
 const exportPageSize = 100
 
-// assetExportColumn 导出列定义（key 与前端字段一致，顺序即 Excel 列序）
-type assetExportColumn struct {
-	Key   string
-	Title string
-}
-
-// assetExportColumns 全部可用导出列
-var assetExportColumns = []assetExportColumn{
-	{Key: "name", Title: "名称"},
-	{Key: "file", Title: "素材文件"},
-	{Key: "thumbnail", Title: "缩略图"},
-	{Key: "tags", Title: "标签"},
-	{Key: "type", Title: "类型"},
-	{Key: "size", Title: "大小(字节)"},
-	{Key: "locale", Title: "语言"},
-	{Key: "createdAt", Title: "创建时间"},
-	{Key: "updatedAt", Title: "更新时间"},
-	{Key: "metadata", Title: "扩展信息"},
+// assetExportColumns 素材导出列
+var assetExportColumns = []PackageColumn{
+	{Key: "name", Title: "名称", Aliases: []string{"素材名称", "name"}},
+	{Key: "file", Title: "素材文件", Aliases: []string{"素材文件路径", "素材文件URL", "图片", "file", "fileURL"}},
+	{Key: "thumbnail", Title: "缩略图", Aliases: []string{"缩略图路径", "缩略图URL", "thumbnail"}},
+	{Key: "tags", Title: "标签", Aliases: []string{"标签名", "tags"}},
+	{Key: "type", Title: "类型", Aliases: []string{"type"}},
+	{Key: "size", Title: "大小(字节)", Aliases: []string{"大小", "size"}},
+	{Key: "locale", Title: "语言", Aliases: []string{"locale"}},
+	{Key: "createdAt", Title: "创建时间", Aliases: []string{"createdAt"}},
+	{Key: "updatedAt", Title: "更新时间", Aliases: []string{"updatedAt"}},
+	{Key: "metadata", Title: "扩展信息", Aliases: []string{"metadata"}},
 }
 
 // AssetExportQuery 素材包导出查询条件
@@ -85,16 +70,16 @@ type AssetExportQuery struct {
 }
 
 // resolveExportColumns 按请求的字段顺序解析导出列，未知字段忽略
-func resolveExportColumns(fields []string) []assetExportColumn {
+func resolveExportColumns(fields []string, columns []PackageColumn) []PackageColumn {
 	if len(fields) == 0 {
-		return assetExportColumns
+		return columns
 	}
-	byKey := make(map[string]assetExportColumn, len(assetExportColumns))
-	for _, c := range assetExportColumns {
+	byKey := make(map[string]PackageColumn, len(columns))
+	for _, c := range columns {
 		byKey[c.Key] = c
 	}
 
-	cols := make([]assetExportColumn, 0, len(fields))
+	cols := make([]PackageColumn, 0, len(fields))
 	seen := make(map[string]struct{}, len(fields))
 	for _, f := range fields {
 		f = strings.TrimSpace(f)
@@ -109,22 +94,17 @@ func resolveExportColumns(fields []string) []assetExportColumn {
 		cols = append(cols, c)
 	}
 	if len(cols) == 0 {
-		return assetExportColumns
+		return columns
 	}
 	return cols
 }
-
-//#endregion
-
-// ! ----- 导出 -----
-//#region
 
 // AssetExportPlan 导出计划：预检通过后用于写包
 type AssetExportPlan struct {
 	// Assets 待导出的素材
 	Assets []model.DesignAsset
 	// Columns 导出列（顺序即 Excel 列序）
-	Columns []assetExportColumn
+	Columns []PackageColumn
 	// TagNames 标签 ID -> 名称
 	TagNames map[int]string
 	// I18nMap 素材 ID -> 多语言内容
@@ -139,7 +119,7 @@ func (s *AssetService) PrepareAssetExport(ctx context.Context, q AssetExportQuer
 		return nil, err
 	}
 
-	cols := resolveExportColumns(q.Fields)
+	cols := resolveExportColumns(q.Fields, assetExportColumns)
 
 	// 标签 ID -> 名称，用于「标签」列
 	tagNames := map[int]string{}
@@ -175,146 +155,91 @@ func (s *AssetService) PrepareAssetExport(ctx context.Context, q AssetExportQuer
 func (s *AssetService) WriteAssetPackage(ctx context.Context, plan *AssetExportPlan, w io.Writer) error {
 	assets := plan.Assets
 	cols := plan.Columns
-	tagNames := plan.TagNames
-	i18nMap := plan.I18nMap
 
 	// 图片写进 ZIP，Excel 中记录包内相对路径
-	zw := zip.NewWriter(w)
 	imagePaths := map[int]string{}
 	thumbPaths := map[int]string{}
 	warnings := make([]string, 0)
 
-	for _, a := range assets {
-		if rel, ok := writeImageToZip(zw, a.ID, "file", a.FileURL); ok {
-			imagePaths[a.ID] = rel
-		} else {
-			warnings = append(warnings, fmt.Sprintf("素材 %d（%s）：素材文件读取失败，Excel 中该列为空", a.ID, a.Name))
-		}
-		if a.Thumbnail != nil && *a.Thumbnail != "" {
-			if rel, ok := writeImageToZip(zw, a.ID, "thumb", *a.Thumbnail); ok {
-				thumbPaths[a.ID] = rel
+	i18nRows := make([]PackageI18nRow, 0)
+
+	extraFiles := func(zw *zip.Writer) error {
+		for _, a := range assets {
+			if rel, ok := writeImageToZip(zw, a.ID, "file", a.FileURL); ok {
+				imagePaths[a.ID] = rel
 			} else {
-				warnings = append(warnings, fmt.Sprintf("素材 %d（%s）：缩略图读取失败，Excel 中该列为空", a.ID, a.Name))
+				warnings = append(warnings, fmt.Sprintf("素材 %d（%s）：素材文件读取失败，Excel 中该列为空", a.ID, a.Name))
 			}
-		}
-	}
-
-	// 生成 Excel
-	f := excelize.NewFile()
-	defer f.Close()
-
-	idx, err := f.NewSheet(PackageSheetName)
-	if err != nil {
-		return err
-	}
-	f.SetActiveSheet(idx)
-	f.DeleteSheet("Sheet1")
-
-	headers := make([]interface{}, 0, len(cols))
-	for _, c := range cols {
-		headers = append(headers, c.Title)
-	}
-	if err := f.SetSheetRow(PackageSheetName, "A1", &headers); err != nil {
-		return err
-	}
-
-	for i, a := range assets {
-		row := make([]interface{}, 0, len(cols))
-		for _, c := range cols {
-			switch c.Key {
-			case "name":
-				row = append(row, a.Name)
-			case "file":
-				row = append(row, imagePaths[a.ID])
-			case "thumbnail":
-				row = append(row, thumbPaths[a.ID])
-			case "tags":
-				names := make([]string, 0, len(a.TagIDs))
-				for _, id := range a.TagIDs {
-					if n, ok := tagNames[id]; ok {
-						names = append(names, n)
-					}
-				}
-				row = append(row, strings.Join(names, ","))
-			case "type":
-				row = append(row, a.Type)
-			case "size":
-				if a.Size != nil {
-					row = append(row, *a.Size)
+			if a.Thumbnail != nil && *a.Thumbnail != "" {
+				if rel, ok := writeImageToZip(zw, a.ID, "thumb", *a.Thumbnail); ok {
+					thumbPaths[a.ID] = rel
 				} else {
-					row = append(row, "")
+					warnings = append(warnings, fmt.Sprintf("素材 %d（%s）：缩略图读取失败，Excel 中该列为空", a.ID, a.Name))
 				}
-			case "locale":
-				row = append(row, strings.Join(a.Locale, ","))
-			case "createdAt":
-				row = append(row, formatPackageTime(a.CreatedAt))
-			case "updatedAt":
-				row = append(row, formatPackageTime(a.UpdatedAt))
-			case "metadata":
-				row = append(row, string(a.Metadata))
 			}
 		}
-		cell, _ := excelize.CoordinatesToCellName(1, i+2)
-		if err := f.SetSheetRow(PackageSheetName, cell, &row); err != nil {
-			return err
-		}
+		return nil
 	}
 
-	// i18n 表：key=素材名称, locale=语言, value=翻译名
-	if _, err := f.NewSheet(PackageI18nSheetName); err != nil {
-		return err
-	}
-	if err := f.SetSheetRow(PackageI18nSheetName, "A1", &[]interface{}{"key", "locale", "value"}); err != nil {
-		return err
-	}
-	rowIdx := 2
 	for _, a := range assets {
-		for locale, i18n := range i18nMap[a.ID] {
-			cell, _ := excelize.CoordinatesToCellName(1, rowIdx)
-			if err := f.SetSheetRow(PackageI18nSheetName, cell, &[]interface{}{a.Name, locale, i18n.Name}); err != nil {
-				return err
+		for locale, i18n := range plan.I18nMap[a.ID] {
+			i18nRows = append(i18nRows, PackageI18nRow{Key: a.Name, Locale: locale, Value: i18n.Name})
+		}
+	}
+
+	rowsBuilder := func() [][]any {
+		out := make([][]any, 0, len(assets))
+		for _, a := range assets {
+			row := make([]any, 0, len(cols))
+			for _, c := range cols {
+				switch c.Key {
+				case "name":
+					row = append(row, a.Name)
+				case "file":
+					row = append(row, imagePaths[a.ID])
+				case "thumbnail":
+					row = append(row, thumbPaths[a.ID])
+				case "tags":
+					names := make([]string, 0, len(a.TagIDs))
+					for _, id := range a.TagIDs {
+						if n, ok := plan.TagNames[id]; ok {
+							names = append(names, n)
+						}
+					}
+					row = append(row, strings.Join(names, ","))
+				case "type":
+					row = append(row, a.Type)
+				case "size":
+					if a.Size != nil {
+						row = append(row, *a.Size)
+					} else {
+						row = append(row, "")
+					}
+				case "locale":
+					row = append(row, strings.Join(a.Locale, ","))
+				case "createdAt":
+					row = append(row, formatPackageTime(a.CreatedAt))
+				case "updatedAt":
+					row = append(row, formatPackageTime(a.UpdatedAt))
+				case "metadata":
+					row = append(row, string(a.Metadata))
+				}
 			}
-			rowIdx++
+			out = append(out, row)
 		}
+		return out
 	}
 
-	buf, err := f.WriteToBuffer()
-	if err != nil {
-		return err
-	}
-
-	// 写入 ZIP：Excel + 说明
-	header := &zip.FileHeader{Name: PackageWorkbookName, Method: zip.Deflate}
-	header.SetModTime(time.Now())
-	wr, err := zw.CreateHeader(header)
-	if err != nil {
-		return err
-	}
-	if _, err := wr.Write(buf.Bytes()); err != nil {
-		return err
-	}
-
-	readme, err := zw.Create(PackageReadmeName)
-	if err != nil {
-		return err
-	}
-	if _, err := readme.Write([]byte(packageReadme)); err != nil {
-		return err
-	}
-
-	// 图片读取失败清单（仅在有失败时生成）
-	if len(warnings) > 0 {
-		warn, err := zw.Create(PackageWarnName)
-		if err != nil {
-			return err
-		}
-		header := "以下素材的图片未能写入压缩包，Excel 中对应列为空，导入时需补齐：\n\n"
-		if _, err := warn.Write([]byte(header + strings.Join(warnings, "\n") + "\n")); err != nil {
-			return err
-		}
-	}
-
-	return zw.Close()
+	return WritePackage(w, PackageWriteOptions{
+		WorkbookName: PackageWorkbookName,
+		SheetName:    PackageSheetName,
+		Columns:      cols,
+		RowsBuilder:  rowsBuilder,
+		I18nRows:     i18nRows,
+		Readme:       packageReadme("素材导入导出包说明", assetPackageNotes),
+		Warnings:     warnings,
+		ExtraFiles:   extraFiles,
+	})
 }
 
 // collectExportAssets 按范围收集要导出的素材
@@ -389,122 +314,24 @@ func writeImageToZip(zw *zip.Writer, assetID int, role, fileURL string) (string,
 	return rel, true
 }
 
-// formatPackageTime 时间格式化
-func formatPackageTime(t time.Time) string {
-	if t.IsZero() {
-		return ""
-	}
-	return t.Format("2006-01-02 15:04:05")
+// assetPackageNotes 包内说明的列说明
+var assetPackageNotes = []string{
+	"名称        必填，导入后作为素材主名称",
+	"素材文件    必填，填 images/ 下的相对路径（也允许 http(s) 远程地址）",
+	"缩略图      选填，同上",
+	"标签        选填，多个标签用英文逗号分隔；导入时按标签名匹配已存在的标签",
+	"扩展信息    选填，JSON 对象文本",
 }
-
-// packageReadme 包内说明
-const packageReadme = `素材导入导出包说明
-====================
-
-目录结构
---------
-assets.xlsx        素材数据表（Sheet「素材」）与多语言翻译表（Sheet「i18n」）
-images/            素材图片文件，Excel 中以相对路径引用，例如 images/asset_1_file.png
-
-素材表列
---------
-名称        必填，导入后作为素材主名称
-素材文件    必填，填 images/ 下的相对路径（也允许 http(s) 远程地址）
-缩略图      选填，同上
-标签        选填，多个标签用英文逗号分隔；导入时按标签名匹配已存在的标签
-扩展信息    选填，JSON 对象文本
-
-i18n 表列
----------
-key         素材名称（对应素材表的「名称」）
-locale      语言代码，如 zh / en / ja
-value       该语言下的素材名称
-
-说明
-----
-1. 直接修改本包后重新上传即可导入，导出结构与导入结构完全一致。
-2. 请保持 ZIP 内文件与目录层级不变，不要额外套一层父目录，否则相对路径会失效。
-3. 「类型」「大小」「语言」「创建时间」「更新时间」为导出参考信息，导入时以文件实际内容为准。
-`
-
-//#endregion
-
-// ! ----- 导入模板 -----
-//#region
 
 // BuildAssetImportTemplate 生成示例导入包（ZIP），供用户照着准备数据
 func BuildAssetImportTemplate() ([]byte, error) {
-	f := excelize.NewFile()
-	defer f.Close()
-
-	idx, err := f.NewSheet(PackageSheetName)
-	if err != nil {
-		return nil, err
+	sample := [][]any{
+		{"示例素材一", "images/sample_1.png", "images/sample_1.png", "背景,纹理", "image", 1024, "zh", "2026-01-01 10:00:00", "2026-01-01 10:00:00", `{"color":"red"}`},
+		{"Example Asset 2", "images/sample_2.svg", "", "background", "svg", 2048, "zh,en", "2026-01-02 10:00:00", "2026-01-02 10:00:00", ""},
 	}
-	f.SetActiveSheet(idx)
-	f.DeleteSheet("Sheet1")
-
-	headers := []interface{}{}
-	for _, c := range assetExportColumns {
-		headers = append(headers, c.Title)
+	sampleI18n := []PackageI18nRow{
+		{Key: "示例素材一", Locale: "en", Value: "Sample Asset 1"},
 	}
-	if err := f.SetSheetRow(PackageSheetName, "A1", &headers); err != nil {
-		return nil, err
-	}
-
-	row1 := []interface{}{
-		"示例素材一", "images/sample_1.png", "images/sample_1.png",
-		"背景,纹理", "image", 1024, "zh", "2026-01-01 10:00:00", "2026-01-01 10:00:00", `{"color":"red"}`,
-	}
-	row2 := []interface{}{
-		"Example Asset 2", "images/sample_2.svg", "",
-		"background", "svg", 2048, "zh,en", "2026-01-02 10:00:00", "2026-01-02 10:00:00", "",
-	}
-	if err := f.SetSheetRow(PackageSheetName, "A2", &row1); err != nil {
-		return nil, err
-	}
-	if err := f.SetSheetRow(PackageSheetName, "A3", &row2); err != nil {
-		return nil, err
-	}
-
-	if _, err := f.NewSheet(PackageI18nSheetName); err != nil {
-		return nil, err
-	}
-	if err := f.SetSheetRow(PackageI18nSheetName, "A1", &[]interface{}{"key", "locale", "value"}); err != nil {
-		return nil, err
-	}
-	if err := f.SetSheetRow(PackageI18nSheetName, "A2", &[]interface{}{"示例素材一", "en", "Sample Asset 1"}); err != nil {
-		return nil, err
-	}
-
-	buf, err := f.WriteToBuffer()
-	if err != nil {
-		return nil, err
-	}
-
-	var out bytes.Buffer
-	zw := zip.NewWriter(&out)
-
-	wr, err := zw.Create(PackageWorkbookName)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := wr.Write(buf.Bytes()); err != nil {
-		return nil, err
-	}
-
-	readme, err := zw.Create(PackageReadmeName)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := readme.Write([]byte(packageReadme)); err != nil {
-		return nil, err
-	}
-
-	if err := zw.Close(); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
+	return BuildPackageTemplate(PackageWorkbookName, PackageSheetName, assetExportColumns, sample, sampleI18n,
+		packageReadme("素材导入导出包说明", assetPackageNotes))
 }
-
-//#endregion

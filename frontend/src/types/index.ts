@@ -4,6 +4,7 @@ export * from './dashboard';
 export * from './asset';
 export * from './material';
 export * from './config';
+export * from './package';
 export * from './user';
 export * from './audit';
 export * from './dict';

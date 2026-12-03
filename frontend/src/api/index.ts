@@ -3,6 +3,7 @@ export * as dashboardApi from './dashboard';
 export * as assetsApi from './assets';
 export * as materialsApi from './materials';
 export * as configsApi from './configs';
+export * as packageApi from './package';
 export * as uploadApi from './upload';
 export * as usersApi from './users';
 export * as auditApi from './audit';

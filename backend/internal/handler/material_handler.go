@@ -57,6 +57,9 @@ func (h *MaterialHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/materials/schemes/{schemeId}", middleware.RequireAdmin(h.deleteScheme))
 	mux.HandleFunc("GET /api/materials/schemes/{schemeId}/references", middleware.RequireAdmin(h.getSchemeReferences))
 	mux.HandleFunc("PUT /api/materials/schemes/{schemeId}/default", middleware.RequireAdmin(h.setDefaultScheme))
+
+	// * 材料导入导出（ZIP 包）
+	h.registerMaterialPackageRoutes(mux)
 }
 
 // ! ----- 分类 -----

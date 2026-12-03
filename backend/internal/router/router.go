@@ -28,7 +28,7 @@ func NewRouter(dbStore *store.MySQLStore) http.Handler {
 	// * 组装 Material 模块
 	featureSvc := service.NewFeatureService(dbStore)
 	categorySvc := service.NewCategoryService(dbStore)
-	materialSvc := service.NewMaterialService(dbStore, dbStore)
+	materialSvc := service.NewMaterialService(dbStore, dbStore, dbStore)
 	materialHandler := handler.NewMaterialHandler(featureSvc, categorySvc, materialSvc)
 	materialHandler.Register(mux)
 

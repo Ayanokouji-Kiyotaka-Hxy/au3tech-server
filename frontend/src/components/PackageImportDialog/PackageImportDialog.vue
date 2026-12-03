@@ -2,31 +2,39 @@
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import { Download } from '@element-plus/icons-vue';
-import { assetsApi } from '@/api';
 import { exportCsv } from '@/utils/export';
 import { downloadBlob } from '@/utils/file';
-import type {
-  AssetPackageImportResult,
-  AssetPackagePreview,
-  AssetPackageRowPreview,
-} from '@/types';
+import type { PackageImportResult, PackagePreview, PackageRowPreview } from '@/types';
 
 interface Props {
   modelValue: boolean;
+  /** 业务名称，用于标题与提示文案 */
+  entity?: string;
+  /** 包结构说明 */
+  structureTip?: string;
+  /** 导入预览（不写库） */
+  onPreview: (file: File, autoCreateTags: boolean) => Promise<PackagePreview>;
+  /** 导入提交 */
+  onImport: (file: File, autoCreateTags: boolean) => Promise<PackageImportResult>;
   /** 示例包下载方法；不传则不显示下载入口 */
   downloadTemplate?: () => Promise<Blob>;
   /** 示例包文件名 */
   templateFileName?: string;
+  /** 是否显示「自动创建缺失标签」选项（仅素材域需要） */
+  showAutoCreateTags?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  entity: '素材',
+  structureTip: '',
   downloadTemplate: undefined,
   templateFileName: '导入示例包.zip',
+  showAutoCreateTags: false,
 });
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean];
-  imported: [result: AssetPackageImportResult];
+  imported: [result: PackageImportResult];
 }>();
 
 /** 导入包大小上限（与后端一致） */
@@ -34,7 +42,7 @@ const MAX_SIZE = 200 * 1024 * 1024;
 
 const file = ref<File | null>(null);
 const uploadRef = useTemplateRef('uploadRef');
-const preview = ref<AssetPackagePreview | null>(null);
+const preview = ref<PackagePreview | null>(null);
 const previewing = ref(false);
 const submitting = ref(false);
 /** 自动创建缺失标签 */
@@ -46,7 +54,7 @@ const visible = computed({
 });
 
 /** 无效行（用于表格展示与错误清单） */
-const invalidRows = computed<AssetPackageRowPreview[]>(() =>
+const invalidRows = computed<PackageRowPreview[]>(() =>
   (preview.value?.rows ?? []).filter((row) => row.status === 'invalid'),
 );
 
@@ -128,7 +136,7 @@ const doPreview = async () => {
 
   previewing.value = true;
   try {
-    const result = await assetsApi.previewAssetPackage(file.value, autoCreateTags.value);
+    const result = await props.onPreview(file.value, autoCreateTags.value);
     preview.value = result;
 
     if (result.invalid > 0) {
@@ -152,9 +160,9 @@ const doImport = async () => {
 
   submitting.value = true;
   try {
-    const result = await assetsApi.importAssetPackage(file.value, autoCreateTags.value);
-    const tagTip = result.createdTags.length > 0 ? `，新建标签 ${result.createdTags.length} 个` : '';
-    ElMessage.success(`导入成功：新增素材 ${result.created} 条${tagTip}`);
+    const result = await props.onImport(file.value, autoCreateTags.value);
+    const refTip = result.createdRefs?.length ? `，新建关联项 ${result.createdRefs.length} 个` : '';
+    ElMessage.success(`导入成功：新增${props.entity} ${result.created} 条${refTip}`);
     emit('imported', result);
     visible.value = false;
   } catch (error) {
@@ -175,24 +183,26 @@ const downloadErrors = () => {
     { title: '名称', key: 'name' },
     {
       title: '错误字段',
-      value: (row: AssetPackageRowPreview) => row.issues?.map((i) => i.field).join(' / ') ?? '',
+      value: (row: PackageRowPreview) => row.issues?.map((i) => i.field).join(' / ') ?? '',
     },
     {
       title: '错误原因',
-      value: (row: AssetPackageRowPreview) => row.issues?.map((i) => i.message).join('；') ?? '',
+      value: (row: PackageRowPreview) => row.issues?.map((i) => i.message).join('；') ?? '',
     },
   ];
-  exportCsv('素材导入错误清单.csv', invalidRows.value, columns);
+  exportCsv(`${props.entity}导入错误清单.csv`, invalidRows.value, columns);
 };
 //#endregion
 </script>
 
 <template>
-  <el-dialog v-model="visible" title="导入素材（ZIP 包）" width="760px" destroy-on-close>
+  <el-dialog v-model="visible" :title="`导入${entity}（ZIP 包）`" width="760px" destroy-on-close>
     <el-alert type="info" :closable="false" class="tip-alert">
       <template #title>
-        导入包结构：assets.xlsx（素材数据表 + i18n 表）与 images/（图片目录），Excel
-        中的图片列填写包内相对路径，如 images/asset_1_file.png。导出得到什么结构，导入时就提交什么结构。
+        {{
+          structureTip ||
+          '导入包结构：Excel 数据表（业务数据 + i18n 多语言表）。导出得到什么结构，导入时就提交什么结构。'
+        }}
       </template>
     </el-alert>
 
@@ -224,7 +234,7 @@ const downloadErrors = () => {
       </div>
     </el-upload>
 
-    <div class="options">
+    <div v-if="showAutoCreateTags" class="options">
       <el-checkbox v-model="autoCreateTags">
         自动创建缺失标签（关闭时，包内引用的标签若系统中不存在将校验失败）
       </el-checkbox>
@@ -240,14 +250,16 @@ const downloadErrors = () => {
     </div>
 
     <el-alert
-      v-if="preview && preview.missingTags.length > 0"
+      v-if="preview && preview.missingRefs.length > 0"
       type="warning"
       :closable="false"
       class="tip-alert"
     >
       <template #title>
-        包内引用了系统中不存在的标签：{{ preview.missingTags.join('、') }}
-        <template v-if="!autoCreateTags">，请勾选「自动创建缺失标签」或先创建这些标签</template>
+        包内引用了系统中不存在的关联项：{{ preview.missingRefs.join('、') }}
+        <template v-if="showAutoCreateTags && !autoCreateTags">
+          ，请勾选「自动创建缺失标签」或先创建这些关联项
+        </template>
       </template>
     </el-alert>
 
@@ -327,5 +339,3 @@ const downloadErrors = () => {
   line-height: 1.6;
 }
 </style>
-
-

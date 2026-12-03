@@ -11,7 +11,7 @@ import {
   type ProTableColumn,
   type SearchField,
 } from '@/components';
-import type { AssetPackageExportParams, AssetTag, DesignAsset, DesignAssetPayload } from '@/types';
+import type { AssetTag, DesignAsset, DesignAssetPayload, PackageExportParams } from '@/types';
 import * as assetsApi from '@/api/assets';
 import { checkBatchLimit, runBatch, showBatchResult, type BatchFailure } from '@/utils/batch';
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
@@ -165,9 +165,9 @@ const exportFileName = (scope: string) => {
  * 组装导出参数：筛选条件沿用列表当前状态，
  * 范围决定是传当前页分页、选中行 ID 还是全部筛选结果。
  */
-const buildExportParams = (scope: string, fields: string[]): AssetPackageExportParams => {
+const buildExportParams = (scope: string, fields: string[]): PackageExportParams => {
   const query = (proTableRef.value?.getQuery?.() ?? {}) as Record<string, unknown>;
-  const params: AssetPackageExportParams = {
+  const params: PackageExportParams = {
     scope: scope === 'current' || scope === 'selected' ? scope : 'all',
     fields,
   };
@@ -222,6 +222,14 @@ const onExportConfirm = async (config: ExportConfig) => {
 
 /** 下载导入示例包（由导入弹窗触发，组件内负责保存与提示） */
 const downloadImportTemplate = () => assetsApi.downloadAssetImportTemplate();
+
+/** 导入预览（不写库） */
+const previewImportPackage = (file: File, autoCreateTags: boolean) =>
+  assetsApi.previewAssetPackage(file, autoCreateTags);
+
+/** 导入提交（整批事务） */
+const submitImportPackage = (file: File, autoCreateTags: boolean) =>
+  assetsApi.importAssetPackage(file, autoCreateTags);
 
 /** 导入包导入成功后刷新列表与标签 */
 const onPackageImported = async () => {
@@ -735,8 +743,13 @@ onMounted(() => {
     <!-- ZIP 导入包弹窗 -->
     <PackageImportDialog
       v-model="importDialogVisible"
+      entity="素材"
+      structure-tip="导入包结构：assets.xlsx（素材数据表 + i18n 表）与 images/（图片目录），Excel 中的图片列填写包内相对路径，如 images/asset_1_file.png。导出得到什么结构，导入时就提交什么结构。"
+      :on-preview="previewImportPackage"
+      :on-import="submitImportPackage"
       :download-template="downloadImportTemplate"
       template-file-name="素材导入示例包.zip"
+      show-auto-create-tags
       @imported="onPackageImported"
     />
 
