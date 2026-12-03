@@ -10,6 +10,7 @@ export * from './ExportDialog';
 export * from './FilterChips';
 export * from './FormDialog';
 export * from './I18nCardList';
+export * from './I18nNameFields';
 export * from './ListExport';
 export * from './MaterialDetail';
 export * from './ImportTemplateDialog';

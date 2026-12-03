@@ -6,6 +6,7 @@ import {
   ListExport,
   ProTable,
   FormDialog,
+  I18nNameFields,
   UploadButton,
   type ProTableColumn,
   type SearchField,
@@ -97,6 +98,14 @@ const searchFields: SearchField[] = [
 // ! ----- 表单 -----
 //#region
 const dialogRef = useTemplateRef('dialogRef');
+
+/** 新增时的英文内容（多语言翻译）；仅新增模式生效 */
+const i18nEn = ref('');
+
+const onI18nEnInput = (value: string) => {
+  i18nEn.value = value;
+};
+
 const fields: FormField[] = [
   {
     prop: 'content',
@@ -126,21 +135,33 @@ const fields: FormField[] = [
     defaultValue: 0,
     placeholder: '数值越小越靠前',
   },
+  {
+    // 仅新增时填写：中文与「内容」绑定，英文作为多语言翻译
+    prop: 'i18nEn',
+    label: '多语言内容',
+    type: 'slot',
+    slot: 'field-i18n',
+    span: 24,
+    hidden: (mode) => mode !== 'create',
+  },
 ];
 //#endregion
 
 // ! ----- 提交处理 -----
 //#region
 const openCreate = () => {
+  i18nEn.value = '';
   dialogRef.value?.open('create');
 };
 
 const openEdit = (row: MaterialFeature) => {
+  i18nEn.value = '';
   dialogRef.value?.open('edit', row);
 };
 
 /** 复制新增：保留可复用字段，内容追加“-副本” */
 const openCopyFeature = (row: MaterialFeature) => {
+  i18nEn.value = '';
   dialogRef.value?.open('create', {
     content: `${row.content}-副本`,
     iconUrl: row.iconUrl,
@@ -159,15 +180,26 @@ const onSubmit = async (
   data: MaterialFeaturePayload,
   ctx: { mode: 'create' | 'edit'; original?: MaterialFeature },
 ) => {
+  const content = (data.content || '').trim();
+  const enContent = i18nEn.value.trim();
+
   const payload: MaterialFeaturePayload = {
-    content: (data.content || '').trim(),
+    content,
     iconUrl: data.iconUrl || null,
     detailUrl: data.detailUrl || null,
     sortOrder: Number(data.sortOrder) || 0,
   };
 
-  if (ctx.mode === 'create') await materialsApi.createFeature(payload);
-  else if (ctx.original) await materialsApi.updateFeature(ctx.original.id, payload);
+  if (ctx.mode === 'create') {
+    // 中文与主内容绑定，英文作为多语言翻译；编辑时不在此覆盖多语言（由「国际化」页维护）
+    payload.i18n = {
+      zh: { content, description: null },
+      ...(enContent ? { en: { content: enContent, description: null } } : {}),
+    };
+    await materialsApi.createFeature(payload);
+  } else if (ctx.original) {
+    await materialsApi.updateFeature(ctx.original.id, payload);
+  }
 
   await proTableRef.value?.refresh();
 };
@@ -403,6 +435,18 @@ const onBatchDelete = async (selected: MaterialFeature[]) => {
       <template #field-iconUrl="{ model }">
         <upload-button v-model="model.iconUrl" :size="120" />
         <div class="field-tip">可选，建议 100×100 透明背景</div>
+      </template>
+
+      <template #field-i18n="{ model }">
+        <I18nNameFields
+          :zh="model.content"
+          :en="i18nEn"
+          zh-placeholder="中文特性内容（与内容同步）"
+          en-placeholder="英文特性内容（可选）"
+          :maxlength="100"
+          @update:zh="model.content = $event"
+          @update:en="onI18nEnInput"
+        />
       </template>
     </form-dialog>
   </div>

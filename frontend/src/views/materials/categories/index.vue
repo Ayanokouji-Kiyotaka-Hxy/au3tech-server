@@ -17,6 +17,7 @@ import {
   EmptyState,
   FilterChips,
   FormDialog,
+  I18nNameFields,
   type FormField,
 } from '@/components';
 import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
@@ -64,6 +65,18 @@ const loadTree = async () => {
 };
 //#endregion
 
+// ! ----- 层级（分类最多保留两级）-----
+//#region
+/** 一级（根分类）id 集合 */
+const rootCategoryIds = computed(() => new Set(treeData.value.map((n) => n.id)));
+
+/**
+ * 是否允许在该行新增子分类：
+ * 仅一级（根分类）可以新增，二级分类下不能再新增
+ */
+const canAddChild = (row: MaterialCategory) => rootCategoryIds.value.has(row.id);
+//#endregion
+
 // ! ----- 多选与批量删除 -----
 //#region
 const tableRef = useTemplateRef<TableInstance>('tableRef');
@@ -86,6 +99,13 @@ const clearSelection = () => {
 const dialogRef = useTemplateRef('dialogRef');
 const formInitial = ref<Partial<MaterialCategoryPayload>>({});
 const currentEditId = ref<number | null>(null);
+
+/** 新增时的英文名称（多语言翻译）；仅新增模式生效 */
+const i18nEn = ref('');
+
+const onI18nEnInput = (value: string) => {
+  i18nEn.value = value;
+};
 
 const fields: FormField[] = [
   { prop: 'parentId', label: '父分类', type: 'slot', slot: 'field-parentId' },
@@ -113,21 +133,25 @@ const fields: FormField[] = [
     span: 12,
     placeholder: '可选',
   },
+  {
+    // 仅新增时填写：中文与「分类名称」绑定，英文作为多语言翻译
+    prop: 'i18nEn',
+    label: '多语言名称',
+    type: 'slot',
+    slot: 'field-i18n',
+    span: 24,
+    hidden: (mode) => mode !== 'create',
+  },
 ];
 
-/** 父级选项：编辑时排除自身（其子节点随父消失，等价于排除自身及后代） */
-const filterTreeExcludeId = (nodes: MaterialCategory[], excludeId: number): MaterialCategory[] => {
-  return nodes
-    .filter((n) => n.id !== excludeId)
-    .map((n) => ({
-      ...n,
-      children: n.children ? filterTreeExcludeId(n.children, excludeId) : undefined,
-    }));
-};
-
+/**
+ * 父级选项：分类最多保留两级，父分类只能是根分类（一级）
+ * 编辑时排除自身（其子节点随父消失，等价于排除自身及后代）
+ */
 const parentOptions = computed(() => {
-  if (currentEditId.value === null) return treeData.value;
-  return filterTreeExcludeId(treeData.value, currentEditId.value);
+  const roots = treeData.value.map((n) => ({ id: n.id, name: n.name }));
+  if (currentEditId.value === null) return roots;
+  return roots.filter((n) => n.id !== currentEditId.value);
 });
 //#endregion
 
@@ -136,17 +160,20 @@ const parentOptions = computed(() => {
 const openCreateRoot = () => {
   currentEditId.value = null;
   formInitial.value = {};
+  i18nEn.value = '';
   void nextTick(() => dialogRef.value?.open('create'));
 };
 
 const openCreateChild = (parentId: number) => {
   currentEditId.value = null;
   formInitial.value = { parentId };
+  i18nEn.value = '';
   void nextTick(() => dialogRef.value?.open('create'));
 };
 
 const openEdit = (row: MaterialCategory) => {
   currentEditId.value = row.id;
+  i18nEn.value = '';
   void nextTick(() => dialogRef.value?.open('edit', row));
 };
 
@@ -162,16 +189,27 @@ const onSubmit = async (
   data: MaterialCategoryPayload,
   ctx: { mode: 'create' | 'edit'; original?: MaterialCategory },
 ) => {
+  const name = (data.name || '').trim();
+  const enName = i18nEn.value.trim();
+
   const payload: MaterialCategoryPayload = {
     parentId: data.parentId || null,
-    name: data.name,
+    name,
     sortOrder: data.sortOrder ?? 0,
     source: authStore.user?.role ?? 'user',
     vendorKey: data.vendorKey || null,
   };
 
-  if (ctx.mode === 'create') await materialsApi.createCategory(payload);
-  else if (ctx.original) await materialsApi.updateCategory(ctx.original.id, payload);
+  if (ctx.mode === 'create') {
+    // 中文与主名称绑定，英文作为多语言翻译；编辑时不在此覆盖多语言（由「国际化」页维护）
+    payload.i18n = {
+      zh: { name },
+      ...(enName ? { en: { name: enName } } : {}),
+    };
+    await materialsApi.createCategory(payload);
+  } else if (ctx.original) {
+    await materialsApi.updateCategory(ctx.original.id, payload);
+  }
 
   await loadTree();
 };
@@ -451,10 +489,12 @@ onMounted(loadTree);
         <el-table-column label="操作" width="300" fixed="right" align="center">
           <template #default="{ row }: { row: MaterialCategory }">
             <el-button
+              class="add-child-btn"
               text
               type="primary"
               size="small"
               :icon="FolderAdd"
+              :disabled="!canAddChild(row)"
               @click="openCreateChild(row.id)"
             >
               新增
@@ -501,6 +541,19 @@ onMounted(loadTree);
           placeholder="不选则为根分类"
           style="width: 100%"
         />
+        <div class="field-tip">分类最多保留两级，父分类仅可选择一级分类</div>
+      </template>
+
+      <template #field-i18n="{ model }">
+        <I18nNameFields
+          :zh="model.name"
+          :en="i18nEn"
+          zh-placeholder="中文分类名称（与分类名称同步）"
+          en-placeholder="英文分类名称（可选）"
+          :maxlength="50"
+          @update:zh="model.name = $event"
+          @update:en="onI18nEnInput"
+        />
       </template>
     </form-dialog>
   </div>
@@ -522,6 +575,19 @@ onMounted(loadTree);
   .placeholder {
     color: var(--color-text-placeholder);
     font-size: @font-size-sm;
+  }
+
+  .field-tip {
+    width: 100%;
+    margin-top: @spacing-xs;
+    font-size: @font-size-xs;
+    color: var(--color-text-placeholder);
+  }
+
+  // element-plus 的 primary + text 按钮禁用时文字仍是白色（--el-button-disabled-text-color 被 primary 覆写），
+  // 这里改回灰色，保证「不可用」在视觉上可辨（cursor 由组件自身处理）
+  .add-child-btn.is-disabled {
+    --el-button-disabled-text-color: var(--el-text-color-placeholder);
   }
 
   .i18n-editor {

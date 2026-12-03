@@ -4,6 +4,7 @@ import {
   CsvImportDialog,
   DictTag,
   ExportDialog,
+  I18nNameFields,
   ImportTemplateDialog,
   ProTable,
   UploadButton,
@@ -393,6 +394,13 @@ const onExportConfirm = async (config: ExportConfig) => {
 //#region
 const assetDialogRef = useTemplateRef('assetDialogRef');
 
+/** 新增时的英文名称（多语言翻译）；仅新增模式生效 */
+const i18nEn = ref('');
+
+const onI18nEnInput = (value: string) => {
+  i18nEn.value = value;
+};
+
 const assetFields = computed<FormField[]>(() => [
   {
     prop: 'name',
@@ -432,36 +440,59 @@ const assetFields = computed<FormField[]>(() => [
     slot: 'field-metadata',
     defaultValue: null,
   },
+  {
+    // 仅新增时填写：中文与「名称」绑定，英文作为多语言翻译
+    prop: 'i18nEn',
+    label: '多语言名称',
+    type: 'slot',
+    slot: 'field-i18n',
+    span: 24,
+    hidden: (mode) => mode !== 'create',
+  },
 ]);
 
 const onSubmitAsset = async (
   data: DesignAssetPayload,
   ctx: { mode: 'create' | 'edit'; original?: DesignAsset },
 ) => {
+  const name = (data.name || '').trim();
+  const enName = i18nEn.value.trim();
+
   const payload: DesignAssetPayload = {
-    name: data.name,
+    name,
     fileURL: data.fileURL,
     tagIds: data.tagIds || [],
     thumbnail: data.thumbnail || null,
   };
 
-  if (ctx.mode === 'create') await assetsApi.createAsset(payload);
-  else if (ctx.original) await assetsApi.updateAsset(ctx.original.id, payload);
+  if (ctx.mode === 'create') {
+    // 中文与主名称绑定，英文作为多语言翻译；编辑时不在此覆盖多语言（由「国际化」页维护）
+    payload.i18n = {
+      zh: { name },
+      ...(enName ? { en: { name: enName } } : {}),
+    };
+    await assetsApi.createAsset(payload);
+  } else if (ctx.original) {
+    await assetsApi.updateAsset(ctx.original.id, payload);
+  }
 
   await proTableRef.value?.refresh();
   await loadTags();
 };
 
 const openCreateAsset = () => {
+  i18nEn.value = '';
   assetDialogRef.value?.open('create');
 };
 
 const openEditAsset = (row: DesignAsset) => {
+  i18nEn.value = '';
   assetDialogRef.value?.open('edit', row);
 };
 
 /** 复制新增：保留可复用字段，去掉 id / 时间等唯一字段 */
 const openCopyAsset = (row: DesignAsset) => {
+  i18nEn.value = '';
   assetDialogRef.value?.open('create', {
     name: `${row.name}-副本`,
     fileURL: row.fileURL,
@@ -1058,6 +1089,18 @@ onMounted(() => {
 
       <template #field-metadata="{ model }">
         <Json-editor v-model="model.metadata" :rows="4" placeholder="可选，任意 JSON 结构" />
+      </template>
+
+      <template #field-i18n="{ model }">
+        <I18nNameFields
+          :zh="model.name"
+          :en="i18nEn"
+          zh-placeholder="中文素材名称（与名称同步）"
+          en-placeholder="英文素材名称（可选）"
+          :maxlength="100"
+          @update:zh="model.name = $event"
+          @update:en="onI18nEnInput"
+        />
       </template>
     </FormDialog>
   </div>

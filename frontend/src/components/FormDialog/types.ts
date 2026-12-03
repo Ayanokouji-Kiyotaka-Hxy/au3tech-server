@@ -38,8 +38,8 @@ export interface FormField {
   rules?: FormItemRule[];
   /** 栅格宽度 1-24，默认 24（整行） */
   span?: number;
-  /** 隐藏该字段（不渲染、不校验） */
-  hidden?: boolean;
+  /** 隐藏该字段（不渲染、不校验）；传函数时按弹窗模式判断 */
+  hidden?: boolean | ((mode: FormDialogMode) => boolean);
   /** 新增模式的默认值；编辑模式优先用 initialData */
   defaultValue?: unknown;
   /** type='slot' 时的插槽名，默认 `field-${prop}` */

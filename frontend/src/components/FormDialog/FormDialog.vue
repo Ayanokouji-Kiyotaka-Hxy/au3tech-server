@@ -89,7 +89,11 @@ watch(visible, (v) => emit('update:modelValue', v));
 
 // ! ----- 计算 -----
 //#region
-const visibleFields = computed(() => props.fields.filter((f) => !f.hidden));
+const visibleFields = computed(() =>
+  props.fields.filter((f) =>
+    typeof f.hidden === 'function' ? !f.hidden(mode.value) : !f.hidden,
+  ),
+);
 
 const rules = computed<FormRules>(() => {
   const r: FormRules = {};

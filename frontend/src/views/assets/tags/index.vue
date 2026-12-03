@@ -5,6 +5,7 @@ import {
   ListExport,
   ProTable,
   FormDialog,
+  I18nNameFields,
   type FormField,
   type ProTableColumn,
   type SearchField,
@@ -81,6 +82,13 @@ const requestTags = async (params: { keyword?: string; page: number; size: numbe
 };
 
 // ! ----- 新建 / 编辑 -----
+/** 新增时的英文名称（多语言翻译）；仅新增模式生效 */
+const i18nEn = ref('');
+
+const onI18nEnInput = (value: string) => {
+  i18nEn.value = value;
+};
+
 const fields: FormField[] = [
   {
     prop: 'name',
@@ -90,6 +98,15 @@ const fields: FormField[] = [
       { max: 20, message: '不超过 20 个字符', trigger: 'blur' },
     ],
   },
+  {
+    // 仅新增时填写：中文与「标签名」绑定，英文作为多语言翻译
+    prop: 'i18nEn',
+    label: '多语言名称',
+    type: 'slot',
+    slot: 'field-i18n',
+    span: 24,
+    hidden: (mode) => mode !== 'create',
+  },
 ];
 
 const onSubmit = async (
@@ -97,22 +114,37 @@ const onSubmit = async (
   ctx: { mode: 'create' | 'edit'; original?: AssetTag },
 ) => {
   const name = (data.name || '').trim();
-  if (ctx.mode === 'create') await assetsApi.createTag({ name });
-  else if (ctx.original) await assetsApi.updateTag(ctx.original.id, { name });
+  const enName = i18nEn.value.trim();
+
+  if (ctx.mode === 'create') {
+    // 中文与主名称绑定，英文作为多语言翻译；编辑时不在此覆盖多语言（由「国际化」页维护）
+    await assetsApi.createTag({
+      name,
+      i18n: {
+        zh: { name },
+        ...(enName ? { en: { name: enName } } : {}),
+      },
+    });
+  } else if (ctx.original) {
+    await assetsApi.updateTag(ctx.original.id, { name });
+  }
 
   await proTableRef.value?.refresh();
 };
 
 const openCreate = () => {
+  i18nEn.value = '';
   dialogRef.value?.open('create');
 };
 
 const openEdit = (row: AssetTag) => {
+  i18nEn.value = '';
   dialogRef.value?.open('edit', row);
 };
 
 /** 复制新增：保留可复用字段，标签名追加“-副本” */
 const openCopyTag = (row: AssetTag) => {
+  i18nEn.value = '';
   dialogRef.value?.open('create', { name: `${row.name}-副本` });
 };
 
@@ -301,7 +333,19 @@ const goI18n = (row: AssetTag) => {
       :fields="fields"
       :submit-handler="onSubmit"
       width="420px"
-    />
+    >
+      <template #field-i18n="{ model }">
+        <I18nNameFields
+          :zh="model.name"
+          :en="i18nEn"
+          zh-placeholder="中文标签名（与标签名同步）"
+          en-placeholder="英文标签名（可选）"
+          :maxlength="20"
+          @update:zh="model.name = $event"
+          @update:en="onI18nEnInput"
+        />
+      </template>
+    </form-dialog>
   </div>
 </template>
 

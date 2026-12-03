@@ -5,6 +5,7 @@ import {
   BatchActionBar,
   DetailDrawer,
   FormDialog,
+  I18nNameFields,
   ListExport,
   MaterialDetailContent,
   ProTable,
@@ -220,6 +221,13 @@ const searchFields = computed<SearchField[]>(() => [
 //#region
 const dialogRef = useTemplateRef('dialogRef');
 
+/** 新增时的英文名称（多语言翻译）；仅新增模式生效 */
+const i18nEn = ref('');
+
+const onI18nEnInput = (value: string) => {
+  i18nEn.value = value;
+};
+
 const fields: FormField[] = [
   { prop: 'categoryId', label: '分类', type: 'slot', slot: 'field-categoryId', span: 24 },
   {
@@ -248,6 +256,15 @@ const fields: FormField[] = [
     slot: 'field-featureIds',
     defaultValue: [],
   },
+  {
+    // 仅新增时填写：中文与「材料名称」绑定，英文作为多语言翻译
+    prop: 'i18nEn',
+    label: '多语言名称',
+    type: 'slot',
+    slot: 'field-i18n',
+    span: 24,
+    hidden: (mode) => mode !== 'create',
+  },
 ];
 //#endregion
 
@@ -272,9 +289,12 @@ const onSubmit = async (
 ) => {
   console.log(authStore.user?.role ?? 'user');
 
+  const name = (data.name || '').trim();
+  const enName = i18nEn.value.trim();
+
   const payload: MaterialPayload = {
     categoryId: data.categoryId,
-    name: data.name,
+    name,
     brand: data.brand || '',
     source: authStore.user?.role ?? 'user',
     thicknessMm: Number(data.thicknessMm),
@@ -287,8 +307,16 @@ const onSubmit = async (
 
   console.log(payload);
 
-  if (ctx.mode === 'create') await materialsApi.createMaterial(payload);
-  else if (ctx.original) await materialsApi.updateMaterial(ctx.original.id, payload);
+  if (ctx.mode === 'create') {
+    // 中文与主名称绑定，英文作为多语言翻译；编辑时不在此覆盖多语言（由「国际化」页维护）
+    payload.i18n = {
+      zh: { name },
+      ...(enName ? { en: { name: enName } } : {}),
+    };
+    await materialsApi.createMaterial(payload);
+  } else if (ctx.original) {
+    await materialsApi.updateMaterial(ctx.original.id, payload);
+  }
 
   await proTableRef.value?.refresh();
   // 详情抽屉打开时同步刷新抽屉内容
@@ -296,15 +324,19 @@ const onSubmit = async (
 };
 
 const openCreate = () => {
+  i18nEn.value = '';
   dialogRef.value?.open('create');
 };
 
 const openEdit = (row: Material) => {
+  i18nEn.value = '';
   dialogRef.value?.open('edit', row);
 };
 
 /** 复制新增：保留可复用字段，去掉 id / 时间等唯一字段 */
 const openCopyMaterial = (row: Material) => {
+  // 列表已带 i18n，英文翻译可一并复制
+  i18nEn.value = row.i18n?.en?.name ?? '';
   dialogRef.value?.open('create', {
     categoryId: row.categoryId,
     name: `${row.name}-副本`,
@@ -593,6 +625,18 @@ onMounted(() => {
         >
           <el-option v-for="f in featureList" :key="f.id" :label="f.content" :value="f.id" />
         </el-select>
+      </template>
+
+      <template #field-i18n="{ model }">
+        <I18nNameFields
+          :zh="model.name"
+          :en="i18nEn"
+          zh-placeholder="中文材料名称（与材料名称同步）"
+          en-placeholder="英文材料名称（可选）"
+          :maxlength="100"
+          @update:zh="model.name = $event"
+          @update:en="onI18nEnInput"
+        />
       </template>
     </form-dialog>
 
