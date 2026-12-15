@@ -12,6 +12,8 @@ docker-compose.yml
 db/migration/          Flyway 数据库版本迁移脚本
 ```
 
+客户端开发请参阅[客户端接口文档](./docs/客户端接口文档.md)及[更新记录](./docs/客户端接口文档更新记录.md)。
+
 ## 本地开发
 
 ### 使用 VS Code 独立终端启动
